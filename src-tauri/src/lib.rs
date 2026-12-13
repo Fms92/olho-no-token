@@ -67,8 +67,8 @@ fn load_pix_config() -> PixConfig {
         pix_key: "sua-chave-pix@exemplo.com".into(),
         merchant_name: "OLHO NO TOKEN".into(),
         merchant_city: "SAO PAULO".into(),
-        github_url: "https://github.com/SEU-USUARIO/olho-no-token".into(),
-        issues_url: "https://github.com/SEU-USUARIO/olho-no-token/issues".into(),
+        github_url: "https://github.com/Fms92/olho-no-token".into(),
+        issues_url: "https://github.com/Fms92/olho-no-token/issues".into(),
     };
     if let Ok(raw) = fs::read_to_string("pix_config.json") {
         serde_json::from_str(&raw).unwrap_or(default_cfg)

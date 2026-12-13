@@ -29,7 +29,7 @@ Estética **Teletela 1984** (modo escuro padrão) + **Dossiê #1984** (modo clar
 
 ### Instalação
 ```powershell
-git clone https://github.com/SEU-USUARIO/olho-no-token.git
+git clone https://github.com/Fms92/olho-no-token.git
 cd olho-no-token
 pip install -r requirements.txt
 ```
@@ -51,8 +51,8 @@ Edite [pix_config.json](pix_config.json):
   "pix_key": "sua-chave-pix@exemplo.com",
   "merchant_name": "OLHO NO TOKEN",
   "merchant_city": "SAO PAULO",
-  "github_url": "https://github.com/SEU-USUARIO/olho-no-token",
-  "issues_url": "https://github.com/SEU-USUARIO/olho-no-token/issues"
+  "github_url": "https://github.com/Fms92/olho-no-token",
+  "issues_url": "https://github.com/Fms92/olho-no-token/issues"
 }
 ```
 
