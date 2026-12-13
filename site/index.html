@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OLHO NO TOKEN — O Grande Irmão dos seus tokens de IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #0A0F0D;
+    --surface: #121916;
+    --surface-panel: #16201C;
+    --surface-hi: #1D2924;
+    --text: #EAEFE9;
+    --muted: #7F9389;
+    --border: #283730;
+    --border-strong: #394D44;
+    --phosphor: #00E599;
+    --phosphor-glow: rgba(0, 229, 153, 0.25);
+    --signal: #FF6B00;
+    --signal-glow: rgba(255, 107, 0, 0.22);
+    --radar-line: rgba(127, 147, 137, 0.14);
+    --display: "Barlow Condensed", "Impact", "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  }
+
+  [data-theme="light"] {
+    --bg: #F3EFE6;
+    --surface: #EAE4D7;
+    --surface-panel: #F7F4EC;
+    --surface-hi: #E1DACB;
+    --text: #181C1A;
+    --muted: #5C6560;
+    --border: #CBC3B3;
+    --border-strong: #181C1A;
+    --phosphor: #0A7B5C;
+    --phosphor-glow: rgba(10, 123, 92, 0.16);
+    --signal: #D9480F;
+    --signal-glow: rgba(217, 72, 15, 0.16);
+    --radar-line: rgba(24, 28, 26, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    line-height: 1.5;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* Radar crosshair SVG backdrop */
+  .radar-bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.9;
+  }
+
+  .page-wrap { position: relative; z-index: 1; }
+  .container { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+
+  /* Navbar */
+  nav {
+    position: sticky; top: 0; z-index: 40;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 62px; gap: 16px;
+  }
+  .brand-nav {
+    display: flex; align-items: center; gap: 10px;
+    cursor: pointer; text-decoration: none; color: var(--text);
+  }
+  .brand-nav span {
+    font-family: var(--display);
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 8px 15px; border-radius: 6px;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    text-decoration: none; cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text);
+    transition: all 0.15s ease;
+  }
+  .btn:hover { border-color: var(--phosphor); color: var(--phosphor); box-shadow: 0 0 14px var(--phosphor-glow); }
+  .btn-signal {
+    background: var(--signal); color: #111111; border-color: var(--signal);
+  }
+  .btn-signal:hover { color: #111111; opacity: 0.92; box-shadow: 0 0 18px var(--signal-glow); border-color: var(--signal); }
+  .btn-phosphor {
+    background: var(--phosphor); color: #09120E; border-color: var(--phosphor);
+  }
+  .btn-phosphor:hover { color: #09120E; opacity: 0.92; box-shadow: 0 0 18px var(--phosphor-glow); }
+
+  /* HERO — faithful to the Teletela 1984 artwork */
+  .hero { padding: 68px 0 76px; }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
+    gap: 44px;
+    align-items: center;
+  }
+  @media (max-width: 920px) {
+    .hero-grid { grid-template-columns: 1fr; }
+  }
+
+  .hero-lockup {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+  .eye-hero {
+    width: 72px;
+    height: 72px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 0 12px var(--phosphor-glow));
+    cursor: pointer;
+  }
+  .hero-title {
+    font-family: var(--display);
+    font-size: clamp(46px, 6vw, 68px);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .hero-sub {
+    font-size: 16px;
+    color: var(--text);
+    opacity: 0.88;
+    max-width: 440px;
+    margin-bottom: 24px;
+    line-height: 1.6;
+  }
+  .spec-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  .spec-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  /* INSTRUMENT WINDOW MOCKUP */
+  .stage { position: relative; padding-bottom: 34px; }
+
+  .telescreen {
+    background: var(--surface-panel);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: 0 0 42px var(--phosphor-glow), 0 24px 60px rgba(0,0,0,0.55);
+    overflow: hidden;
+  }
+  .ts-chrome {
+    display: flex; align-items: center; gap: 6px;
+    padding: 9px 13px;
+    background: var(--surface-hi);
+    border-bottom: 1px solid var(--border);
+  }
+  .dot-mac { width: 9px; height: 9px; border-radius: 50%; }
+
+  .ts-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ts-brand {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--display); font-size: 21px; font-weight: 800; letter-spacing: 0.8px;
+  }
+  .ts-status {
+    padding: 8px 16px;
+    font-size: 10.5px;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .ts-status span { color: var(--phosphor); font-weight: 700; }
+
+  .ts-body { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* 3 Industrial Instrument Cards with corner rivets */
+  .inst-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .inst-card {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 10px 10px 8px;
+  }
+  /* Corner rivets */
+  .inst-card::before, .inst-card::after {
+    content: "";
+    position: absolute;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: var(--border-strong);
+    top: 6px;
+  }
+  .inst-card::before { left: 6px; }
+  .inst-card::after { right: 6px; }
+
+  .inst-label { font-size: 9.5px; color: var(--muted); letter-spacing: 0.6px; margin-top: 2px; }
+  .inst-val { font-size: 20px; font-weight: 800; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+
+  /* Segmented LED bar + Orange alert */
+  .led-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+  }
+  .leds { display: flex; gap: 3px; flex: 1; }
+  .led { width: 5px; height: 14px; border-radius: 1.5px; background: var(--border); }
+  .led.on { background: #9FB5A9; }
+  .led.hot { background: var(--phosphor); }
+
+  .alert-pill {
+    background: var(--signal);
+    color: #111111;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 5px 9px;
+    border-radius: 5px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+
+  /* Oscilloscope box */
+  .scope-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px;
+    height: 68px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ts-footer {
+    font-size: 9.5px;
+    letter-spacing: 1px;
+    color: var(--muted);
+    padding-top: 2px;
+  }
+
+  /* Overlapping Dossiê Light Mode Card */
+  .dossie-float {
+    position: absolute;
+    right: -12px;
+    bottom: 0;
+    width: 220px;
+    background: #F4F1EA;
+    color: #181C1A;
+    border: 1.5px solid #C8C0B0;
+    border-radius: 9px;
+    padding: 10px 11px;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .dossie-float:hover { transform: translateY(-3px); }
+  .dossie-title { font-size: 10.5px; font-weight: 800; margin-bottom: 6px; border-bottom: 1px solid #D8D1C3; padding-bottom: 4px; }
+  .dossie-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; font-size: 9px; }
+  .dossie-kpis strong { display: block; font-size: 11px; }
+  .dossie-stamp {
+    display: inline-block;
+    margin-top: 7px;
+    float: right;
+    border: 1.5px solid #D9480F;
+    color: #D9480F;
+    font-size: 8.5px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 3px;
+    transform: rotate(-4deg);
+    letter-spacing: 0.6px;
+  }
+
+  /* Sections */
+  section { padding: 56px 0; border-top: 1px solid var(--border); }
+  .sec-kicker { font-size: 11px; color: var(--phosphor); letter-spacing: 1.2px; margin-bottom: 6px; }
+  h2 { font-family: var(--display); font-size: 36px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 24px; }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 780px) { .grid-3 { grid-template-columns: 1fr; } }
+  .feat {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    padding: 20px;
+  }
+  .feat h3 { font-family: var(--display); font-size: 22px; letter-spacing: 0.6px; margin-bottom: 6px; color: var(--phosphor); }
+  .feat p { font-size: 12.5px; color: var(--muted); }
+
+  /* Support PIX */
+  .pix-box {
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 24px;
+    display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 24px; align-items: center;
+  }
+  @media (max-width: 760px) { .pix-box { grid-template-columns: 1fr; } }
+  .pix-vals { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  .pix-v {
+    padding: 7px 13px; border-radius: 6px; border: 1px solid var(--border-strong);
+    background: var(--bg); color: var(--text); font-family: var(--mono);
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pix-v.active { border-color: var(--signal); color: var(--signal); box-shadow: 0 0 12px var(--signal-glow); }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 26px 0;
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(40px);
+    background: var(--surface-hi); color: var(--phosphor); border: 1px solid var(--phosphor);
+    font-size: 11.5px; font-weight: 700; padding: 9px 16px; border-radius: 6px;
+    opacity: 0; transition: all 0.2s; pointer-events: none; z-index: 99;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+  <!-- Radar & Crosshair Technical Backdrop -->
+  <svg class="radar-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+    <circle cx="720" cy="450" r="240" stroke="var(--radar-line)" stroke-width="1"/>
+    <circle cx="720" cy="450" r="420" stroke="var(--radar-line)" stroke-width="1"/>
+    <circle cx="720" cy="450" r="620" stroke="var(--radar-line)" stroke-width="1"/>
+    <line x1="0" y1="450" x2="1440" y2="450" stroke="var(--radar-line)" stroke-width="1"/>
+    <line x1="720" y1="0" x2="720" y2="900" stroke="var(--radar-line)" stroke-width="1"/>
+    <line x1="200" y1="0" x2="1240" y2="900" stroke="var(--radar-line)" stroke-width="0.6"/>
+    <line x1="1240" y1="0" x2="200" y2="900" stroke="var(--radar-line)" stroke-width="0.6"/>
+  </svg>
+
+  <div class="page-wrap">
+    <nav>
+      <div class="container nav-inner">
+        <div class="brand-nav" onclick="eyeEasterEgg()" title="Clique 5x para o segredo de 1984">
+          <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
+            <path d="M6 14V6H14M34 6H42V14M42 34V42H34M14 42H6V34" stroke="var(--phosphor)" stroke-width="2.5"/>
+            <path d="M9 24C13 16.5 18 13.5 24 13.5C30 13.5 35 16.5 39 24C35 31.5 30 34.5 24 34.5C18 34.5 13 31.5 9 24Z" stroke="var(--phosphor)" stroke-width="2"/>
+            <circle cx="24" cy="24" r="6" stroke="var(--phosphor)" stroke-width="2"/>
+            <circle cx="24" cy="24" r="2.5" fill="var(--phosphor)"/>
+          </svg>
+          <span>OLHO NO TOKEN</span>
+        </div>
+        <div class="nav-actions">
+          <button class="btn" id="theme-btn" onclick="toggleTheme()">☀ DOSSIÊ</button>
+          <a class="btn btn-signal" href="#apoiar">☕ Apoiar</a>
+        </div>
+      </div>
+    </nav>
+
+    <main>
+      <div class="container hero">
+        <div class="hero-grid">
+          <!-- Left Column -->
+          <div>
+            <div class="hero-lockup">
+              <svg class="eye-hero" onclick="eyeEasterEgg()" viewBox="0 0 64 64" fill="none">
+                <path d="M8 20V8H20M44 8H56V20M56 44V56H44M20 56H8V44" stroke="var(--phosphor)" stroke-width="2.5"/>
+                <line x1="32" y1="2" x2="32" y2="12" stroke="var(--phosphor)" stroke-width="1.8"/>
+                <line x1="32" y1="52" x2="32" y2="62" stroke="var(--phosphor)" stroke-width="1.8"/>
+                <line x1="2" y1="32" x2="12" y2="32" stroke="var(--phosphor)" stroke-width="1.8"/>
+                <line x1="52" y1="32" x2="62" y2="32" stroke="var(--phosphor)" stroke-width="1.8"/>
+                <path d="M12 32C17.5 22 24 18 32 18C40 18 46.5 22 52 32C46.5 42 40 46 32 46C24 46 17.5 42 12 32Z" stroke="var(--phosphor)" stroke-width="2.2"/>
+                <circle cx="32" cy="32" r="8.5" stroke="var(--phosphor)" stroke-width="2.2"/>
+                <circle cx="32" cy="32" r="3.5" fill="var(--phosphor)"/>
+              </svg>
+              <h1 class="hero-title">OLHO NO TOKEN</h1>
+            </div>
+
+            <p class="hero-sub">
+              O Grande Irmão dos seus tokens de IA.<br/>
+              <b>100% local · 0 tokens gastos.</b>
+            </p>
+
+            <div class="spec-row">
+              <span class="spec-tag"><span style="color:var(--phosphor)">◉</span> TELETELA LOCAL</span>
+              <span class="spec-tag"><span style="color:var(--signal)">⚡</span> 0 TOKENS DE IA</span>
+              <span class="spec-tag"><span style="color:var(--signal)">☕</span> OPEN SOURCE</span>
+            </div>
+
+            <div class="hero-ctas">
+              <a class="btn btn-phosphor" href="#baixar">⬇ BAIXAR v0.2.0 (WINDOWS)</a>
+              <a class="btn" href="https://github.com/seu-usuario/olho-no-token" target="_blank">⌘ REPOSITÓRIO GITHUB</a>
+            </div>
+          </div>
+
+          <!-- Right Column: Industrial Telescreen HUD -->
+          <div class="stage">
+            <div class="telescreen">
+              <div class="ts-chrome">
+                <span class="dot-mac" style="background:#FF5F56"></span>
+                <span class="dot-mac" style="background:#FFBD2E"></span>
+                <span class="dot-mac" style="background:#27C93F"></span>
+              </div>
+              <div class="ts-header">
+                <div class="ts-brand">
+                  <svg width="22" height="22" viewBox="0 0 48 48" fill="none">
+                    <path d="M6 14V6H14M34 6H42V14M42 34V42H34M14 42H6V34" stroke="var(--phosphor)" stroke-width="2.5"/>
+                    <path d="M9 24C13 16.5 18 13.5 24 13.5C30 13.5 35 16.5 39 24C35 31.5 30 34.5 24 34.5C18 34.5 13 31.5 9 24Z" stroke="var(--phosphor)" stroke-width="2"/>
+                    <circle cx="24" cy="24" r="5" fill="var(--phosphor)"/>
+                  </svg>
+                  OLHO NO TOKEN
+                </div>
+                <a class="btn btn-signal" style="padding:5px 10px; font-size:11px;" href="#apoiar">☕ Apoiar</a>
+              </div>
+              <div class="ts-status">
+                STATUS: <span>VIGILÂNCIA ATIVA · ANTIGRAVITY + CLAUDE</span>
+              </div>
+
+              <div class="ts-body">
+                <div class="inst-grid">
+                  <!-- Card 1: Equalizer -->
+                  <div class="inst-card">
+                    <div class="inst-label">EFETIVO 5H:</div>
+                    <div class="inst-val">142.8k</div>
+                    <svg viewBox="0 0 100 32" width="100%" height="32">
+                      <rect x="4" y="22" width="6" height="10" fill="#32443C"/>
+                      <rect x="14" y="18" width="6" height="14" fill="#32443C"/>
+                      <rect x="24" y="24" width="6" height="8" fill="#32443C"/>
+                      <rect x="34" y="14" width="6" height="18" fill="#32443C"/>
+                      <rect x="44" y="20" width="6" height="12" fill="#32443C"/>
+                      <rect x="54" y="16" width="6" height="16" fill="#466155"/>
+                      <rect x="64" y="12" width="6" height="20" fill="#466155"/>
+                      <rect x="74" y="10" width="6" height="22" fill="var(--phosphor)"/>
+                      <rect x="84" y="4" width="6" height="28" fill="var(--phosphor)"/>
+                    </svg>
+                  </div>
+
+                  <!-- Card 2: Analog Semicircle Gauge -->
+                  <div class="inst-card">
+                    <div class="inst-label">CACHE:</div>
+                    <div class="inst-val">96.4%</div>
+                    <svg viewBox="0 0 100 36" width="100%" height="34">
+                      <path d="M 14 34 A 36 36 0 0 1 86 34" stroke="#2D3D36" stroke-width="10" stroke-dasharray="5 3" fill="none"/>
+                      <path d="M 14 34 A 36 36 0 0 1 84 26" stroke="#9BB0A5" stroke-width="10" stroke-dasharray="5 3" fill="none"/>
+                    </svg>
+                  </div>
+
+                  <!-- Card 3: Histogram -->
+                  <div class="inst-card">
+                    <div class="inst-label">RITMO:</div>
+                    <div class="inst-val">0.7x</div>
+                    <svg viewBox="0 0 100 32" width="100%" height="32">
+                      <rect x="4" y="18" width="6" height="14" fill="#89A094"/>
+                      <rect x="14" y="14" width="6" height="18" fill="#89A094"/>
+                      <rect x="24" y="10" width="6" height="22" fill="#89A094"/>
+                      <rect x="34" y="16" width="6" height="16" fill="#89A094"/>
+                      <rect x="44" y="6" width="6" height="26" fill="#89A094"/>
+                      <rect x="54" y="12" width="6" height="20" fill="#4B6257"/>
+                      <rect x="64" y="20" width="6" height="12" fill="#374B42"/>
+                      <rect x="74" y="14" width="6" height="18" fill="#374B42"/>
+                      <rect x="84" y="8" width="6" height="24" fill="#374B42"/>
+                    </svg>
+                  </div>
+                </div>
+
+                <!-- Segmented LED bar + Signal Orange Alert -->
+                <div class="led-strip">
+                  <div class="leds">
+                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
+                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
+                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
+                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
+                    <span class="led"></span><span class="led"></span><span class="led"></span>
+                  </div>
+                  <div class="alert-pill">ALERTA: CONTEXTO 152k — RODE /COMPACT</div>
+                </div>
+
+                <!-- Oscilloscope waveform -->
+                <div class="scope-box">
+                  <svg viewBox="0 0 420 56" width="100%" height="100%" preserveAspectRatio="none">
+                    <path d="M0 36 Q 25 22, 50 34 T 100 30 T 150 26 T 200 32 T 250 16 T 300 28 T 350 22 T 420 26"
+                          stroke="var(--phosphor)" stroke-width="2" fill="none"/>
+                  </svg>
+                </div>
+
+                <div class="ts-footer">MINISTÉRIO DA ECONOMIA DE TOKENS · 1984</div>
+              </div>
+            </div>
+
+            <!-- Overlapping Dossiê Light Mode Preview -->
+            <div class="dossie-float" onclick="toggleTheme()" title="Clique para alternar para o modo Dossiê">
+              <div class="dossie-title">Dossiê / Light Mode</div>
+              <div class="dossie-kpis">
+                <div>EFETIVO 5H<strong>142.8k</strong></div>
+                <div>CACHE<strong>96.4%</strong></div>
+                <div>RITMO<strong>0.7x</strong></div>
+              </div>
+              <div class="dossie-stamp">DOSSIÊ #1984</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="baixar">
+        <div class="container">
+          <div class="sec-kicker">◉ ESPECIFICAÇÕES DO INSTRUMENTO</div>
+          <h2>Vigilância total, zero desperdício</h2>
+          <div class="grid-3">
+            <div class="feat">
+              <h3>100% LOCAL</h3>
+              <p>Lê apenas arquivos de telemetria locais (Antigravity + Claude Code). Nenhum prompt ou código sai da sua máquina.</p>
+            </div>
+            <div class="feat">
+              <h3>0 TOKENS DE IA</h3>
+              <p>Roda em segundo plano sem fazer chamadas de API. O monitor nunca consome a cota que ele vigia.</p>
+            </div>
+            <div class="feat">
+              <h3>CRIME DE CONTEXTO</h3>
+              <p>Avisa automaticamente quando uma conversa passa de 150k tokens e sugere <code>/compact</code> na hora certa.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="apoiar">
+        <div class="container">
+          <div class="pix-box">
+            <div>
+              <div class="sec-kicker">◉ DOSSIÊ DE APOIO · PIX</div>
+              <h2 style="margin-bottom:8px;">Pague um café ao Ministério ☕</h2>
+              <p style="font-size:13px; color:var(--muted);">
+                O <b>Olho No Token</b> é gratuito e open-source. Se ele te ajuda a economizar cota no dia a dia, considere apoiar o desenvolvimento via PIX — totalmente opcional.
+              </p>
+              <div class="pix-vals">
+                <button class="pix-v" onclick="pickPix(2, this)">☕ R$ 2</button>
+                <button class="pix-v active" onclick="pickPix(5, this)">☕ R$ 5</button>
+                <button class="pix-v" onclick="pickPix(10, this)">🍰 R$ 10</button>
+                <button class="pix-v" onclick="pickPix(25, this)">🚀 R$ 25</button>
+              </div>
+              <button class="btn btn-signal" onclick="copyPix()">COPIAR CHAVE PIX</button>
+            </div>
+            <div style="text-align:center; padding:18px; border:1px dashed var(--border-strong); border-radius:8px; background:var(--bg);">
+              <div style="font-size:11px; color:var(--phosphor); margin-bottom:6px;">CHAVE PIX (TAXA 0%)</div>
+              <div id="pix-key" style="font-size:13px; font-weight:700; word-break:break-all;">sua-chave-pix@exemplo.com</div>
+              <div id="pix-note" style="font-size:11px; color:var(--muted); margin-top:8px;">Valor selecionado: R$ 5,00</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container">
+        MINISTÉRIO DA ECONOMIA DE TOKENS · 1984 · OLHO NO TOKEN v0.2.0 · OPEN SOURCE
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast">Copiado!</div>
+
+<script>
+  let clicks = 0;
+  function showToast(msg, ms = 2200) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function eyeEasterEgg() {
+    clicks++;
+    if (clicks >= 5) {
+      clicks = 0;
+      showToast('O GRANDE IRMÃO ESTÁ VENDO SEUS TOKENS · 1984', 3200);
+    }
+  }
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    document.getElementById('theme-btn').textContent = next === 'dark' ? '☀ DOSSIÊ' : '☾ TELETELA';
+  }
+  function pickPix(v, btn) {
+    document.querySelectorAll('.pix-v').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('pix-note').textContent = `Valor selecionado: R$ ${v},00`;
+  }
+  function copyPix() {
+    navigator.clipboard?.writeText(document.getElementById('pix-key').textContent);
+    showToast('Chave PIX copiada!');
+  }
+</script>
+</body>
+</html>

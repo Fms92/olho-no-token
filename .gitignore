@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local runtime state & Windows shortcuts
+hud_state.json
+*.lnk
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
