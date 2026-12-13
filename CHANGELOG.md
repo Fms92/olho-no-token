@@ -3,6 +3,13 @@
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-13
+### Adicionado
+- **Instrumentos industriais no HUD** (`ui.html`): cards parafusados com equalizer de consumo, medidor semicircular de Cache Hit, histograma de ritmo, barra de LEDs segmentada (20 LEDs) e mini osciloscópio verde fósforo.
+- **Bridge dual-runtime** em `ui.html`: compatível automaticamente com **Tauri v2 (Rust)** e **Python (`pywebview`)**.
+- **Scaffold Tauri v2 (Rust)** em `src-tauri/` com leitor local multi-provedor (Antigravity + Claude Code) e gerador PIX EMVCo + QR SVG nativo em Rust.
+- **GitHub Actions CI/CD** (`.github/workflows/release.yml`) para compilar e publicar o instalador Windows (`.msi` / `.exe`) automaticamente ao dar push de uma tag `v*`.
+
 ## [0.2.0] - 2026-12-13
 ### Adicionado
 - **Identidade visual 100% original ("Teletela 1984"):**

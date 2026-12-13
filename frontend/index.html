@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Olho No Token</title>
+<style>
+  /* TELETELA 1984 — Dark Mode (Default) */
+  :root, [data-theme="dark"] {
+    --bg: #0E1110;
+    --surface: #141917;
+    --surface-hi: #1B221F;
+    --text: #E8EFEA;
+    --muted: #84968C;
+    --border: #26312C;
+    --border-strong: #374740;
+    --phosphor: #00E599;
+    --phosphor-soft: rgba(0, 229, 153, 0.12);
+    --signal: #FF6B00;
+    --signal-soft: rgba(255, 107, 0, 0.14);
+    --warn: #F59E0B;
+    --bar-bg: #1E2723;
+    --grid-dot: rgba(0, 229, 153, 0.06);
+    --mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  /* DOSSIÊ — Light Mode (Archival Paper Cream) */
+  [data-theme="light"] {
+    --bg: #F4F1EA;
+    --surface: #EBE6DC;
+    --surface-hi: #E2DCD0;
+    --text: #1A1D1B;
+    --muted: #5C635E;
+    --border: #CFC8BA;
+    --border-strong: #1A1D1B;
+    --phosphor: #0D7A5F;
+    --phosphor-soft: rgba(13, 122, 95, 0.11);
+    --signal: #D9480F;
+    --signal-soft: rgba(217, 72, 15, 0.12);
+    --warn: #B45309;
+    --bar-bg: #D7D0C2;
+    --grid-dot: rgba(26, 29, 27, 0.05);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow: hidden;
+  }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--phosphor); border-radius: 99px; }
+
+  /* ---------- MINI PILL MODE ---------- */
+  body.mini #expanded-view { display: none; }
+  body.mini #mini-view { display: flex; }
+
+  #mini-view {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 100%;
+    padding: 0 10px;
+    background: var(--bg);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 10px;
+  }
+
+  .mini-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    cursor: move;
+  }
+
+  .mini-metrics {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+  .mini-sep { color: var(--muted); margin: 0 3px; font-weight: 400; }
+  .mini-actions { display: flex; align-items: center; gap: 4px; }
+
+  /* ---------- EXPANDED MODE ---------- */
+  #expanded-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border: 1.5px solid var(--border-strong);
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+    background-size: 14px 14px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 13px 9px 13px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    gap: 8px;
+  }
+
+  .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 1;
+    min-width: 0;
+    cursor: move;
+  }
+
+  .eye-logo {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .eye-logo:hover { transform: scale(1.08); }
+  .eye-logo .iris { fill: var(--phosphor); transition: fill 0.25s ease; }
+  .eye-logo.warn .iris { fill: var(--warn); }
+  .eye-logo.err .iris { fill: var(--signal); }
+
+  .brand-title {
+    font-family: var(--mono);
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    line-height: 1.1;
+  }
+  .brand-sub {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--phosphor);
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+    text-transform: uppercase;
+  }
+
+  .top-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+  .icon-btn {
+    width: 27px;
+    height: 27px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.12s, color 0.12s;
+  }
+  .icon-btn:hover { border-color: var(--phosphor); color: var(--phosphor); }
+  .icon-btn.active { border-color: var(--phosphor); color: var(--phosphor); background: var(--phosphor-soft); }
+
+  .btn-signal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--signal);
+    background: var(--signal);
+    color: #FFFFFF;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.3px;
+    transition: opacity 0.12s, transform 0.08s;
+  }
+  .btn-signal:hover { opacity: 0.92; }
+  .btn-signal:active { transform: translateY(1px); }
+
+  .btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-outline:hover { border-color: var(--phosphor); color: var(--phosphor); }
+
+  .scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 11px 13px 14px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .sec-header {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-transform: uppercase;
+  }
+  .sec-header .tag { color: var(--phosphor); }
+
+  /* Window tabs */
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .tab-btn {
+    padding: 6px 4px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .tab-btn.active {
+    background: var(--phosphor-soft);
+    border-color: var(--phosphor);
+    color: var(--phosphor);
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 11px;
+  }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .kpi {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 9px 7px 9px;
+    overflow: hidden;
+  }
+  .kpi::before, .kpi::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--border-strong);
+    opacity: 0.7;
+  }
+  .kpi::before { left: 4px; }
+  .kpi::after { right: 4px; }
+  .kpi-label { font-family: var(--mono); font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi-val {
+    font-family: var(--mono);
+    font-size: 15.5px;
+    font-weight: 800;
+    margin-top: 2px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-sub { font-family: var(--mono); font-size: 9px; color: var(--muted); margin-top: 2px; }
+  .kpi-viz { margin-top: 5px; height: 22px; display: flex; align-items: flex-end; }
+  .kpi-viz svg { width: 100%; height: 22px; display: block; }
+
+  /* Segmented LED bar */
+  .led-bar {
+    display: grid;
+    grid-template-columns: repeat(20, 1fr);
+    gap: 2.5px;
+    height: 10px;
+    padding: 2px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+  }
+  .led-seg {
+    border-radius: 1.5px;
+    background: var(--bar-bg);
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
+  .led-seg.on-ok { background: var(--phosphor); box-shadow: 0 0 5px rgba(0, 229, 153, 0.45); }
+  .led-seg.on-warn { background: var(--warn); box-shadow: 0 0 5px rgba(245, 158, 11, 0.45); }
+  .led-seg.on-err { background: var(--signal); box-shadow: 0 0 6px rgba(255, 107, 0, 0.55); }
+
+  /* Mini oscilloscope */
+  .scope-wrap {
+    margin-top: 7px;
+    height: 26px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+  .scope-wrap svg { width: 100%; height: 100%; display: block; }
+  .scope-line {
+    fill: none;
+    stroke: var(--phosphor);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 3px rgba(0, 229, 153, 0.65));
+  }
+
+  /* Stamp alert (1984 style) */
+  .stamp-alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px dashed var(--border-strong);
+    background: var(--surface);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .stamp-alert.err { border-color: var(--signal); background: var(--signal-soft); color: var(--signal); }
+  .stamp-alert.warn { border-color: var(--warn); color: var(--warn); }
+  .stamp-alert.ok { border-color: var(--phosphor); background: var(--phosphor-soft); color: var(--phosphor); }
+
+  /* Context bar */
+  .ctx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  .ctx-title { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctx-num { font-family: var(--mono); font-size: 11.5px; font-weight: 800; flex-shrink: 0; }
+  .bar-track { width: 100%; height: 7px; background: var(--bar-bg); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; background: var(--phosphor); transition: width 0.3s ease; }
+  .bar-fill.warn { background: var(--warn); }
+  .bar-fill.err { background: var(--signal); }
+
+  .ctx-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .badge.ok { color: var(--phosphor); border-color: var(--phosphor); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.err { color: var(--signal); border-color: var(--signal); }
+
+  .tier-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; padding: 3.5px 0; }
+  .tier-name { display: flex; align-items: center; gap: 6px; }
+  .tier-dot { width: 7px; height: 7px; border-radius: 2px; }
+  .tier-val { font-family: var(--mono); font-weight: 700; font-size: 11px; }
+
+  /* Accordions */
+  details.acc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 11px;
+  }
+  details.acc summary {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-transform: uppercase;
+  }
+  details.acc summary::-webkit-details-marker { display: none; }
+  details.acc summary::after { content: "▾"; color: var(--muted); }
+  details.acc[open] summary::after { transform: rotate(180deg); }
+  .acc-body { margin-top: 8px; font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; gap: 7px; }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; color: var(--text); font-weight: 600; }
+  .switch {
+    position: relative; width: 36px; height: 20px;
+    background: var(--bar-bg); border-radius: 99px;
+    border: 1px solid var(--border-strong); cursor: pointer;
+  }
+  .switch.on { background: var(--phosphor); border-color: var(--phosphor); }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #FFFFFF; transition: transform 0.15s;
+  }
+  .switch.on::after { transform: translateX(16px); }
+
+  /* PIX Panel */
+  #pix-panel { display: none; flex-direction: column; gap: 10px; }
+  #pix-panel.open { display: flex; }
+  .pix-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pix-opt {
+    padding: 8px 4px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .pix-opt.active { border-color: var(--signal); background: var(--signal-soft); color: var(--signal); }
+  .pix-custom-row { display: flex; gap: 6px; }
+  .pix-input {
+    flex: 1; padding: 7px 9px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--bg);
+    color: var(--text); font-family: var(--mono); font-size: 11.5px;
+  }
+  .qr-box {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 12px; background: #FFFFFF;
+    border: 1.5px solid var(--border-strong); border-radius: 9px;
+  }
+  .qr-box svg { width: 162px; height: 162px; display: block; }
+  .qr-note { font-size: 10.5px; color: #333; font-family: var(--mono); }
+
+  .footer-btns { display: flex; gap: 7px; }
+  .footer-btns .btn-outline { flex: 1; }
+
+  .ministry-footer {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    padding-top: 2px;
+    opacity: 0.8;
+  }
+
+  .toast {
+    position: fixed; bottom: 12px; left: 50%;
+    transform: translateX(-50%) translateY(40px);
+    background: var(--surface-hi); color: var(--phosphor);
+    border: 1px solid var(--phosphor);
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    padding: 7px 12px; border-radius: 7px;
+    opacity: 0; transition: all 0.2s ease;
+    pointer-events: none; z-index: 99;
+    max-width: 92%; text-align: center;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+  <!-- MINI PILL VIEW -->
+  <div id="mini-view">
+    <div class="mini-left pywebview-drag-region">
+      <svg id="mini-eye" class="eye-logo" style="width:20px;height:20px;" viewBox="0 0 32 32" fill="none">
+        <path d="M2 16C5.5 9.5 10.3 6.5 16 6.5C21.7 6.5 26.5 9.5 30 16C26.5 22.5 21.7 25.5 16 25.5C10.3 25.5 5.5 22.5 2 16Z" stroke="currentColor" stroke-width="2"/>
+        <circle class="iris" cx="16" cy="16" r="5"/>
+        <circle cx="16" cy="16" r="2" fill="#0E1110"/>
+      </svg>
+      <div class="mini-metrics" id="mini-metrics">Vigilância ativa...</div>
+    </div>
+    <div class="mini-actions">
+      <button class="icon-btn" id="mini-pin" title="Sempre no topo" onclick="toggleOnTop()">📌</button>
+      <button class="icon-btn" title="Expandir" onclick="toggleMini(false)">⤢</button>
+      <button class="icon-btn" title="Fechar" onclick="closeApp()">✕</button>
+    </div>
+  </div>
+
+  <!-- EXPANDED VIEW -->
+  <div id="expanded-view">
+    <div class="topbar">
+      <div class="brand-wrap pywebview-drag-region">
+        <svg id="main-eye" class="eye-logo" title="O Grande Irmão está vendo seus tokens" onclick="eyeEasterEgg()" viewBox="0 0 32 32" fill="none">
+          <path d="M2 16C5.5 9.5 10.3 6.5 16 6.5C21.7 6.5 26.5 9.5 30 16C26.5 22.5 21.7 25.5 16 25.5C10.3 25.5 5.5 22.5 2 16Z" stroke="currentColor" stroke-width="2"/>
+          <circle class="iris" cx="16" cy="16" r="5.5"/>
+          <circle cx="16" cy="16" r="2.2" fill="#0E1110"/>
+          <line x1="16" y1="3" x2="16" y2="6" stroke="currentColor" stroke-width="1.5"/>
+          <line x1="16" y1="26" x2="16" y2="29" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+        <div>
+          <div class="brand-title">OLHO NO TOKEN</div>
+          <div class="brand-sub" id="brand-sub">◉ TELETELA LOCAL · 0 TOKENS DE IA</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="theme-btn" title="Alternar Teletela / Dossiê" onclick="toggleTheme()">☀️</button>
+        <button class="btn-signal" onclick="togglePixPanel()">☕ Apoiar</button>
+        <button class="icon-btn" title="Modo compacto" onclick="toggleMini(true)">⤡</button>
+        <button class="icon-btn" title="Fechar" onclick="closeApp()">✕</button>
+      </div>
+    </div>
+
+    <div class="scroll-body">
+      <!-- PIX PANEL -->
+      <div id="pix-panel">
+        <div class="sec-header">
+          <span><span class="tag">◉</span> DOSSIÊ DE APOIO · PIX</span>
+          <button class="icon-btn" onclick="togglePixPanel(false)">←</button>
+        </div>
+        <div class="card">
+          <div style="font-weight:700; font-size:13.5px; margin-bottom:3px;">Pague um café ao Ministério ☕</div>
+          <div style="font-size:11.5px; color:var(--muted);">O Olho No Token é 100% gratuito e open-source. Se ele te ajuda a economizar cota, considere apoiar via PIX.</div>
+        </div>
+        <div class="pix-grid">
+          <button class="pix-opt" data-val="2" onclick="selectPix(2)"><span>☕</span><span>R$ 2</span></button>
+          <button class="pix-opt active" data-val="5" onclick="selectPix(5)"><span>☕</span><span>R$ 5</span></button>
+          <button class="pix-opt" data-val="10" onclick="selectPix(10)"><span>🍰</span><span>R$ 10</span></button>
+          <button class="pix-opt" data-val="25" onclick="selectPix(25)"><span>🚀</span><span>R$ 25</span></button>
+        </div>
+        <div class="pix-custom-row">
+          <input id="pix-custom" class="pix-input" type="number" min="1" step="1" placeholder="Outro valor (R$)" />
+          <button class="btn-outline" onclick="selectCustomPix()">Gerar</button>
+        </div>
+        <div class="qr-box">
+          <div id="qr-svg">Gerando QR Code...</div>
+          <div class="qr-note" id="qr-note">Escaneie com o app do seu banco</div>
+        </div>
+        <button class="btn-signal" style="padding:8px;" onclick="copyPixCode()">COPIAR CÓDIGO PIX (COPIA E COLA)</button>
+      </div>
+
+      <!-- MAIN MONITOR CONTENT -->
+      <div id="main-panel" style="display:flex; flex-direction:column; gap:11px;">
+        <div class="sec-header">
+          <span><span class="tag">◉</span> TELEMETRIA</span>
+          <span id="last-sync">--:--:--</span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-win="5h" onclick="setWindow('5h')">5H</button>
+          <button class="tab-btn" data-win="today" onclick="setWindow('today')">HOJE</button>
+          <button class="tab-btn" data-win="7d" onclick="setWindow('7d')">7D</button>
+          <button class="tab-btn" data-win="30d" onclick="setWindow('30d')">30D</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Efetivo</div>
+            <div class="kpi-val" id="kpi-eff">–</div>
+            <div class="kpi-sub" id="kpi-raw">Bruto: –</div>
+            <div class="kpi-viz">
+              <svg viewBox="0 0 70 22" preserveAspectRatio="none">
+                <rect id="eq-1" x="2" y="14" width="6" height="8" rx="1" fill="var(--phosphor)" opacity="0.5"/>
+                <rect id="eq-2" x="12" y="10" width="6" height="12" rx="1" fill="var(--phosphor)" opacity="0.7"/>
+                <rect id="eq-3" x="22" y="6" width="6" height="16" rx="1" fill="var(--phosphor)" opacity="0.85"/>
+                <rect id="eq-4" x="32" y="4" width="6" height="18" rx="1" fill="var(--phosphor)"/>
+                <rect id="eq-5" x="42" y="9" width="6" height="13" rx="1" fill="var(--phosphor)" opacity="0.8"/>
+                <rect id="eq-6" x="52" y="13" width="6" height="9" rx="1" fill="var(--phosphor)" opacity="0.6"/>
+                <rect id="eq-7" x="62" y="16" width="6" height="6" rx="1" fill="var(--phosphor)" opacity="0.4"/>
+              </svg>
+            </div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Cache Hit</div>
+            <div class="kpi-val" id="kpi-cache">–</div>
+            <div class="kpi-sub" id="kpi-calls">0 reqs</div>
+            <div class="kpi-viz">
+              <svg viewBox="0 0 70 22">
+                <path d="M 10 20 A 25 25 0 0 1 60 20" fill="none" stroke="var(--bar-bg)" stroke-width="4.5" stroke-linecap="round"/>
+                <path id="cache-arc" d="M 10 20 A 25 25 0 0 1 60 20" fill="none" stroke="var(--phosphor)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="78.5" stroke-dashoffset="78.5" style="transition: stroke-dashoffset 0.4s ease;"/>
+              </svg>
+            </div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Ritmo / h</div>
+            <div class="kpi-val" id="kpi-pace">–</div>
+            <div class="kpi-sub" id="kpi-ratio">vs média 7d</div>
+            <div class="kpi-viz">
+              <svg viewBox="0 0 70 22" preserveAspectRatio="none">
+                <rect x="2" y="15" width="8" height="7" rx="1" fill="var(--border-strong)"/>
+                <rect x="14" y="12" width="8" height="10" rx="1" fill="var(--border-strong)"/>
+                <rect x="26" y="10" width="8" height="12" rx="1" fill="var(--border-strong)"/>
+                <rect x="38" y="8" width="8" height="14" rx="1" fill="var(--phosphor)" opacity="0.75"/>
+                <rect id="pace-bar" x="50" y="6" width="16" height="16" rx="1" fill="var(--signal)"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div id="alert-area"></div>
+
+        <div class="sec-header">
+          <span><span class="tag">◉</span> CONTEXTO ATUAL</span>
+          <span id="ctx-model-badge" class="badge">–</span>
+        </div>
+
+        <div class="card">
+          <div class="ctx-row">
+            <div class="ctx-title" id="ctx-title">Nenhuma conversa ativa</div>
+            <div class="ctx-num" id="ctx-num">0 / 200k</div>
+          </div>
+          <div class="led-bar" id="ctx-led-bar"></div>
+          <div class="scope-wrap">
+            <svg viewBox="0 0 260 26" preserveAspectRatio="none">
+              <line x1="0" y1="13" x2="260" y2="13" stroke="var(--border)" stroke-width="0.7" stroke-dasharray="3 3"/>
+              <polyline id="scope-wave" class="scope-line" points="0,13 25,13 38,8 48,19 60,5 74,20 88,11 102,13 130,13 144,7 156,18 168,10 182,13 215,13 228,9 240,17 260,13"/>
+            </svg>
+          </div>
+          <div class="ctx-meta">
+            <span id="ctx-status">Saudável</span>
+            <span id="ctx-ago">–</span>
+          </div>
+        </div>
+
+        <div class="sec-header">
+          <span><span class="tag">◉</span> MODELOS NA JANELA</span>
+        </div>
+
+        <div class="card">
+          <div class="tier-row"><span class="tier-name"><span class="tier-dot" style="background:var(--phosphor)"></span>Leve (Neon Low)</span><span class="tier-val" id="t-leve">0%</span></div>
+          <div class="tier-row"><span class="tier-name"><span class="tier-dot" style="background:var(--warn)"></span>Médio (Carbon / Sonnet)</span><span class="tier-val" id="t-medio">0%</span></div>
+          <div class="tier-row"><span class="tier-name"><span class="tier-dot" style="background:var(--signal)"></span>Pesado (High / Opus)</span><span class="tier-val" id="t-pesado">0%</span></div>
+        </div>
+
+        <details class="acc">
+          <summary>Configurações</summary>
+          <div class="acc-body">
+            <div class="toggle-row">
+              <span>Sempre no topo</span>
+              <div class="switch on" id="sw-ontop" onclick="toggleOnTop()"></div>
+            </div>
+            <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 5s, sem telemetria e sem gastar tokens.</div>
+          </div>
+        </details>
+
+        <details class="acc">
+          <summary>Ajuda · Como usar</summary>
+          <div class="acc-body">
+            <div>• <b>Efetivo</b> = tokens novos (Input + Output), sem contar cache.</div>
+            <div>• Passou de <b>150k</b> no contexto? Rode <code style="font-family:var(--mono)">/compact</code>.</div>
+            <div>• Para tarefas diretas, prefira <b>Gemini 4 Neon (Low)</b>.</div>
+          </div>
+        </details>
+
+        <div class="footer-btns">
+          <button class="btn-outline" onclick="openExternal('github')">⌘ GitHub</button>
+          <button class="btn-outline" onclick="openExternal('issues')">⚑ Relatar bug</button>
+        </div>
+
+        <div class="ministry-footer">MINISTÉRIO DA ECONOMIA DE TOKENS · 1984 · v0.3.0</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copiado!</div>
+
+<script>
+  let state = { win: '5h', theme: 'dark', onTop: true, mini: false, pixOpen: false, pixVal: 5, pixCode: '' };
+  let lastData = null;
+  let eyeClicks = 0;
+
+  const QUOTES_1984 = [
+    "O GRANDE IRMÃO ESTÁ VENDO SEUS TOKENS.",
+    "2 + 2 = 5... MAS 150K TOKENS É HORA DE /COMPACT.",
+    "A GUERRA É PAZ. O CACHE É ECONOMIA.",
+    "CRIME DE CONTEXTO DETECTADO. MANTENHA O FOCO."
+  ];
+
+  function eyeEasterEgg() {
+    eyeClicks++;
+    if (eyeClicks >= 5) {
+      eyeClicks = 0;
+      const q = QUOTES_1984[Math.floor(Math.random() * QUOTES_1984.length)];
+      showToast(q, 3200);
+    }
+  }
+
+  function fmt(n) {
+    if (n === null || n === undefined) return '–';
+    if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+    return String(Math.round(n));
+  }
+
+  function showToast(msg, ms = 1800) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), ms);
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.getElementById('theme-btn').textContent = theme === 'dark' ? '☀️' : '🌙';
+  }
+
+  const bridge = {
+    isTauri: () => Boolean(window.__TAURI__ && window.__TAURI__.core),
+    async call(name, args = {}) {
+      if (this.isTauri()) return window.__TAURI__.core.invoke(name, args);
+      if (window.pywebview && window.pywebview.api) {
+        const fn = window.pywebview.api[name];
+        if (!fn) return null;
+        const vals = Object.values(args);
+        return vals.length ? fn(...vals) : fn();
+      }
+      return null;
+    }
+  };
+
+  // Build 20 LED segments once
+  (function initLedBar() {
+    const bar = document.getElementById('ctx-led-bar');
+    if (!bar) return;
+    bar.innerHTML = Array.from({ length: 20 }, () => '<div class="led-seg"></div>').join('');
+  })();
+
+  function updateInstruments(cachePct, paceRatio, ctxPct) {
+    const arc = document.getElementById('cache-arc');
+    if (arc) {
+      const clamped = Math.max(0, Math.min(100, cachePct || 0));
+      arc.setAttribute('stroke-dashoffset', (78.5 * (1 - clamped / 100)).toFixed(1));
+    }
+    const paceBar = document.getElementById('pace-bar');
+    if (paceBar) {
+      const r = Math.max(0.2, Math.min(2.5, paceRatio || 0.6));
+      const h = Math.round(6 + (r / 2.5) * 16);
+      paceBar.setAttribute('y', String(22 - h));
+      paceBar.setAttribute('height', String(h));
+      paceBar.setAttribute('fill', r >= 1.5 ? 'var(--signal)' : r >= 1.0 ? 'var(--warn)' : 'var(--phosphor)');
+    }
+    const segs = document.querySelectorAll('#ctx-led-bar .led-seg');
+    const lit = Math.round((Math.max(0, Math.min(100, ctxPct)) / 100) * segs.length);
+    segs.forEach((el, i) => {
+      el.className = 'led-seg';
+      if (i < lit) {
+        el.classList.add(i >= 16 ? 'on-err' : i >= 12 ? 'on-warn' : 'on-ok');
+      }
+    });
+  }
+
+  function toggleTheme() {
+    const next = state.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    bridge.call('set_theme', { theme: next });
+  }
+
+  function toggleOnTop() {
+    state.onTop = !state.onTop;
+    document.getElementById('sw-ontop').classList.toggle('on', state.onTop);
+    document.getElementById('mini-pin').classList.toggle('active', state.onTop);
+    bridge.call('set_on_top', { enabled: state.onTop });
+  }
+
+  function toggleMini(isMini) {
+    state.mini = isMini;
+    document.body.classList.toggle('mini', isMini);
+    bridge.call('set_mode', { isMini });
+  }
+
+  function togglePixPanel(force) {
+    state.pixOpen = typeof force === 'boolean' ? force : !state.pixOpen;
+    document.getElementById('pix-panel').classList.toggle('open', state.pixOpen);
+    document.getElementById('main-panel').style.display = state.pixOpen ? 'none' : 'flex';
+    if (state.pixOpen && !state.pixCode) selectPix(state.pixVal);
+  }
+
+  async function selectPix(val) {
+    state.pixVal = val;
+    document.querySelectorAll('.pix-opt').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.val) === val);
+    });
+    const res = await bridge.call('generate_pix', { amount: Number(val) });
+    if (!res) return;
+    state.pixCode = res.payload || '';
+    document.getElementById('qr-svg').innerHTML = res.svg || '';
+    document.getElementById('qr-note').textContent = `PIX R$ ${Number(val).toFixed(2).replace('.', ',')} · ${res.merchant}`;
+  }
+
+  function selectCustomPix() {
+    const v = parseFloat(document.getElementById('pix-custom').value);
+    if (isNaN(v) || v < 1) { showToast('Informe um valor ≥ R$ 1'); return; }
+    document.querySelectorAll('.pix-opt').forEach(b => b.classList.remove('active'));
+    selectPix(v);
+  }
+
+  async function copyPixCode() {
+    if (!state.pixCode) return;
+    if (navigator.clipboard && bridge.isTauri()) {
+      await navigator.clipboard.writeText(state.pixCode);
+    } else {
+      await bridge.call('copy_text', { text: state.pixCode });
+    }
+    showToast('Código PIX copiado!');
+  }
+
+  function setWindow(w) {
+    state.win = w;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.win === w));
+    if (lastData) renderData(lastData);
+  }
+
+  function openExternal(which) { bridge.call('open_url', { which }); }
+  function closeApp() { bridge.call('close_app'); }
+
+  function renderData(d) {
+    lastData = d;
+    const w = d.windows[state.win] || d.windows['today'];
+    const eff = (w.input_tokens || 0) + (w.output_tokens || 0);
+    const raw = w.total_tokens || 0;
+    const cache = w.cache_hit_pct ?? 0;
+
+    document.getElementById('last-sync').textContent = d.at;
+    document.getElementById('kpi-eff').textContent = fmt(eff);
+    document.getElementById('kpi-raw').textContent = 'Bruto: ' + fmt(raw);
+    document.getElementById('kpi-cache').textContent = cache.toFixed(1) + '%';
+    document.getElementById('kpi-calls').textContent = `${w.calls || 0} reqs`;
+    document.getElementById('kpi-pace').textContent = fmt(w.pace_tokens_per_hour || 0) + '/h';
+    document.getElementById('kpi-ratio').textContent = d.pace_ratio ? `${d.pace_ratio.toFixed(1)}x média 7d` : 'vs média 7d';
+
+    const act = d.active;
+    let eyeState = '';
+    let ctxPct = 0;
+    if (act) {
+      ctxPct = Math.min(100, Math.round((act.context / 200000) * 100));
+      document.getElementById('ctx-title').textContent = act.title || 'Conversa ativa';
+      document.getElementById('ctx-num').textContent = `${fmt(act.context)} / 200k`;
+      const mb = document.getElementById('ctx-model-badge');
+      mb.textContent = act.model || '–';
+      mb.className = 'badge ' + (act.tier === 'pesado' ? 'err' : act.tier === 'medio' ? 'warn' : 'ok');
+      document.getElementById('ctx-status').textContent =
+        act.bloat === 'critico' ? 'CRIME DE CONTEXTO — RODE /COMPACT' :
+        act.bloat === 'atencao' ? 'Atenção — considere /compact' : 'Vigilância normal';
+      document.getElementById('ctx-ago').textContent = act.updated_ago_s < 60 ? `${act.updated_ago_s}s atrás` : `${Math.round(act.updated_ago_s/60)}m atrás`;
+      eyeState = act.bloat === 'critico' ? 'err' : act.bloat === 'atencao' ? 'warn' : '';
+    }
+    updateInstruments(cache, d.pace_ratio || 0.6, ctxPct);
+
+    document.getElementById('main-eye').setAttribute('class', 'eye-logo ' + eyeState);
+    document.getElementById('mini-eye').setAttribute('class', 'eye-logo ' + eyeState);
+
+    const w5 = d.windows['5h'] || w;
+    const eff5 = (w5.input_tokens || 0) + (w5.output_tokens || 0);
+    const shortModel = act ? (act.model || '').replace('Gemini 4 ', '').replace('Claude ', '') : '–';
+    document.getElementById('mini-metrics').innerHTML =
+      `${fmt(eff5)}<span class="mini-sep">·</span>${(w5.cache_hit_pct ?? 0).toFixed(0)}%<span class="mini-sep">·</span>${shortModel}`;
+
+    const alertArea = document.getElementById('alert-area');
+    if (d.alerts && d.alerts.length) {
+      const [lvl, msg] = d.alerts[0];
+      const prefix = lvl === 'err' ? '[CRIME DE CONTEXTO]' : lvl === 'warn' ? '[ATENÇÃO]' : '[OK]';
+      alertArea.innerHTML = `<div class="stamp-alert ${lvl}"><span>${prefix}</span><span>${msg}</span></div>`;
+    } else {
+      alertArea.innerHTML = '';
+    }
+
+    const tiers = w.tiers || {};
+    const totalCalls = Math.max(1, (tiers.leve || 0) + (tiers.medio || 0) + (tiers.pesado || 0));
+    document.getElementById('t-leve').textContent = Math.round(((tiers.leve || 0) / totalCalls) * 100) + '%';
+    document.getElementById('t-medio').textContent = Math.round(((tiers.medio || 0) / totalCalls) * 100) + '%';
+    document.getElementById('t-pesado').textContent = Math.round(((tiers.pesado || 0) / totalCalls) * 100) + '%';
+  }
+
+  async function refresh() {
+    try {
+      const data = await bridge.call('get_snapshot');
+      if (data) renderData(data);
+    } catch (e) { console.error(e); }
+  }
+
+  async function boot() {
+    const cfg = (await bridge.call('get_init_state')) || {};
+    applyTheme(cfg.theme || 'dark');
+    state.onTop = cfg.on_top !== false;
+    document.getElementById('sw-ontop').classList.toggle('on', state.onTop);
+    document.getElementById('mini-pin').classList.toggle('active', state.onTop);
+    if (cfg.mini) {
+      state.mini = true;
+      document.body.classList.add('mini');
+    }
+    await refresh();
+    setInterval(refresh, 5000);
+  }
+
+  window.addEventListener('pywebviewready', boot);
+  window.addEventListener('DOMContentLoaded', () => {
+    if (bridge.isTauri()) boot();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+name: Release Olho No Token (Windows Tauri v2)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Sync ui.html to frontend/index.html
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path frontend | Out-Null
+          Copy-Item ui.html frontend/index.html -Force
+
+      - name: Build Tauri v2 installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Olho No Token ${{ github.ref_name }}'
+          releaseBody: 'Instalador oficial Windows (Tauri v2 · Rust) — 100% local, 0 tokens de IA.'
+          releaseDraft: true
+          prerelease: false
