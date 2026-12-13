@@ -1,6 +1,6 @@
 # [ ◉ ] OLHO NO TOKEN
 
-> **Olhooooo no token!** — Monitor flutuante de consumo de tokens de IA para Windows, **100% local** e com **0 tokens de LLM gastos** para atualizar.
+> Monitor flutuante de consumo de tokens de IA para Windows, **100% local** e com **0 tokens de LLM gastos** para atualizar.
 
 Estética **Teletela 1984** (modo escuro padrão) + **Dossiê #1984** (modo claro em papel de arquivo).
 
