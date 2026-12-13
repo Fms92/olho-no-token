@@ -499,6 +499,7 @@
     <nav class="nav-links">
       <a href="#simulador">Simulador</a>
       <a href="#recursos">Recursos</a>
+      <a href="#instalar">Instalar</a>
       <a href="#apoiar">Apoiar</a>
     </nav>
     <div class="nav-cta">
@@ -657,6 +658,40 @@
     </div>
   </section>
 
+  <!-- HOW TO INSTALL -->
+  <section id="instalar" class="section">
+    <h2 class="sec-title">COMO INSTALAR</h2>
+    <p class="sec-sub">Pronto em menos de 1 minuto no Windows 10/11 — escolha o instalador nativo ou rode direto pelo código-fonte.</p>
+
+    <div class="bento">
+      <div class="bento-card span-5">
+        <span class="bento-tag">RECOMENDADO · WINDOWS</span>
+        <h3>1. Instalador Nativo (.exe / .msi)</h3>
+        <p style="margin-bottom:14px;">Não precisa de Python nem configurações extras. Compilado em Rust (Tauri v2) via GitHub Actions.</p>
+        <ol style="padding-left:18px;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:8px;margin-bottom:18px;">
+          <li>Baixe o instalador mais recente em <b style="color:var(--text)">GitHub Releases</b>.</li>
+          <li>Execute o arquivo <code>.exe</code> ou <code>.msi</code> no Windows 10/11.</li>
+          <li>Abra o <b style="color:var(--text)">Olho No Token</b> — ele detecta seus logs locais automaticamente.</li>
+        </ol>
+        <a class="btn btn-primary" style="width:100%;" href="https://github.com/Fms92/olho-no-token/releases" target="_blank">⬇ Baixar Instalador (Releases)</a>
+      </div>
+
+      <div class="bento-card span-7">
+        <span class="bento-tag orange">DESENVOLVEDORES · PYTHON</span>
+        <h3>2. Rodar direto do código-fonte</h3>
+        <p style="margin-bottom:14px;">Ideal se você quer customizar o HUD, editar cores ou acompanhar o código localmente (requer Python 3.10+).</p>
+        <div style="position:relative;background:#070A08;border:1px solid var(--border-hi);border-radius:10px;padding:14px 16px;font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--text);overflow-x:auto;">
+          <button class="cmd-copy" style="position:absolute;top:10px;right:10px;" onclick="copyInstall(this)">COPIAR</button>
+<pre id="install-cmd" style="margin:0;font-family:inherit;">git clone https://github.com/Fms92/olho-no-token.git
+cd olho-no-token
+pip install -r requirements.txt
+pythonw token_hud.pyw</pre>
+        </div>
+        <p style="margin-top:12px;font-size:12.5px;color:var(--muted);">💡 Use <code>python token_hud.pyw</code> se quiser ver os logs no terminal. Para atualizar no futuro, rode apenas <code>git pull</code>.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- SUPPORT -->
   <section id="apoiar" class="section">
     <div class="support-box">
@@ -735,6 +770,11 @@
     const b = document.querySelector('.cmd-copy');
     b.textContent = 'COPIADO!';
     setTimeout(() => b.textContent = 'COPIAR', 1600);
+  }
+  function copyInstall(btn) {
+    navigator.clipboard.writeText(document.getElementById('install-cmd').textContent);
+    btn.textContent = 'COPIADO!';
+    setTimeout(() => btn.textContent = 'COPIAR', 1600);
   }
   renderSim();
 </script>
