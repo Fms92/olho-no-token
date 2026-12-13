@@ -1,632 +1,742 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>OLHO NO TOKEN — O Grande Irmão dos seus tokens de IA</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet">
+<title>Olho No Token — Monitor de Tokens de IA · Teletela 1984</title>
+<meta name="description" content="HUD flutuante 100% local para monitorar consumo de tokens de IA (Antigravity e Claude Code) com 0 tokens gastos. Estética Teletela 1984." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
 <style>
-  :root, [data-theme="dark"] {
-    --bg: #0A0F0D;
-    --surface: #121916;
-    --surface-panel: #16201C;
-    --surface-hi: #1D2924;
-    --text: #EAEFE9;
-    --muted: #7F9389;
-    --border: #283730;
-    --border-strong: #394D44;
+  :root {
+    --bg: #080C0A;
+    --surface: #0F1512;
+    --surface-2: #141C18;
+    --border: #1F2B25;
+    --border-hi: #2E4037;
+    --text: #ECF3EE;
+    --muted: #84968C;
     --phosphor: #00E599;
-    --phosphor-glow: rgba(0, 229, 153, 0.25);
+    --phosphor-dim: rgba(0, 229, 153, 0.12);
     --signal: #FF6B00;
-    --signal-glow: rgba(255, 107, 0, 0.22);
-    --radar-line: rgba(127, 147, 137, 0.14);
-    --display: "Barlow Condensed", "Impact", "Segoe UI", sans-serif;
-    --mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
-  }
-
-  [data-theme="light"] {
-    --bg: #F3EFE6;
-    --surface: #EAE4D7;
-    --surface-panel: #F7F4EC;
-    --surface-hi: #E1DACB;
-    --text: #181C1A;
-    --muted: #5C6560;
-    --border: #CBC3B3;
-    --border-strong: #181C1A;
-    --phosphor: #0A7B5C;
-    --phosphor-glow: rgba(10, 123, 92, 0.16);
-    --signal: #D9480F;
-    --signal-glow: rgba(217, 72, 15, 0.16);
-    --radar-line: rgba(24, 28, 26, 0.08);
+    --signal-dim: rgba(255, 107, 0, 0.14);
+    --warn: #F59E0B;
+    --paper: #F3EFE6;
+    --ink: #181C1A;
+    --display: "Barlow Condensed", sans-serif;
+    --sans: "Inter", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", monospace;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
-
   body {
     background: var(--bg);
     color: var(--text);
-    font-family: var(--mono);
+    font-family: var(--sans);
     line-height: 1.5;
-    min-height: 100vh;
-    position: relative;
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 
-  /* Radar crosshair SVG backdrop */
-  .radar-bg {
+  /* Subtle dot-grid + radial glow */
+  .bg-grid {
     position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      radial-gradient(circle at 50% 18%, rgba(0, 229, 153, 0.08), transparent 55%),
+      radial-gradient(rgba(0, 229, 153, 0.07) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ---------- NAVBAR (Remotion-inspired sticky glass) ---------- */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background: rgba(8, 12, 10, 0.78);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .brand-name {
+    font-family: var(--display);
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1;
+  }
+  .ver-pill {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 99px;
+    border: 1px solid var(--border-hi);
+    color: var(--phosphor);
+    background: var(--phosphor-dim);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+  }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: color 0.15s;
+  }
+  .nav-links a:hover { color: var(--text); }
+  .nav-cta { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 9px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid var(--border-hi);
+    background: var(--surface);
+    color: var(--text);
+    transition: all 0.15s ease;
+  }
+  .btn:hover { border-color: var(--phosphor); color: var(--phosphor); transform: translateY(-1px); }
+  .btn-primary {
+    background: var(--phosphor);
+    color: #06120D;
+    border-color: var(--phosphor);
+    box-shadow: 0 0 24px rgba(0, 229, 153, 0.25);
+  }
+  .btn-primary:hover { background: #19F5AA; color: #06120D; box-shadow: 0 0 32px rgba(0, 229, 153, 0.4); }
+  .btn-signal {
+    background: var(--signal);
+    color: #FFFFFF;
+    border-color: var(--signal);
+  }
+  .btn-signal:hover { background: #FF7F24; color: #FFFFFF; border-color: #FF7F24; }
+
+  /* ---------- HERO ---------- */
+  .hero {
+    padding: 76px 0 44px 0;
+    text-align: center;
+  }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 13px;
+    border-radius: 99px;
+    border: 1px solid var(--border-hi);
+    background: var(--surface);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--phosphor);
+    margin-bottom: 22px;
+  }
+  .hero-badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--phosphor);
+    box-shadow: 0 0 10px var(--phosphor);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .hero h1 {
+    font-family: var(--display);
+    font-size: clamp(54px, 8.2vw, 96px);
+    font-weight: 900;
+    line-height: 0.94;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+  .hero h1 .accent { color: var(--phosphor); }
+  .hero p {
+    max-width: 640px;
+    margin: 0 auto 30px auto;
+    font-size: 17px;
+    color: var(--muted);
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .hero-actions .btn { padding: 13px 22px; font-size: 13px; }
+
+  .cmd-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .cmd-bar code { color: var(--text); }
+  .cmd-copy {
+    background: transparent;
+    border: 1px solid var(--border-hi);
+    color: var(--phosphor);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .cmd-copy:hover { background: var(--phosphor-dim); }
+
+  /* ---------- INTERACTIVE STAGE (Remotion-style live demo) ---------- */
+  .stage-wrap {
+    margin: 28px auto 84px auto;
+    border-radius: 18px;
+    border: 1px solid var(--border-hi);
+    background: radial-gradient(circle at 50% 50%, #111A16 0%, #090D0B 75%);
+    padding: 22px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+  }
+  .stage-radar {
+    position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     pointer-events: none;
-    z-index: 0;
-    opacity: 0.9;
+    opacity: 0.35;
   }
-
-  .page-wrap { position: relative; z-index: 1; }
-  .container { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
-
-  /* Navbar */
-  nav {
-    position: sticky; top: 0; z-index: 40;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border);
-  }
-  .nav-inner {
-    display: flex; align-items: center; justify-content: space-between;
-    height: 62px; gap: 16px;
-  }
-  .brand-nav {
-    display: flex; align-items: center; gap: 10px;
-    cursor: pointer; text-decoration: none; color: var(--text);
-  }
-  .brand-nav span {
-    font-family: var(--display);
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: 1px;
-  }
-  .nav-actions { display: flex; align-items: center; gap: 10px; }
-
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-    padding: 8px 15px; border-radius: 6px;
-    font-family: var(--mono); font-size: 12px; font-weight: 700;
-    text-decoration: none; cursor: pointer;
-    border: 1px solid var(--border-strong);
-    background: var(--surface); color: var(--text);
-    transition: all 0.15s ease;
-  }
-  .btn:hover { border-color: var(--phosphor); color: var(--phosphor); box-shadow: 0 0 14px var(--phosphor-glow); }
-  .btn-signal {
-    background: var(--signal); color: #111111; border-color: var(--signal);
-  }
-  .btn-signal:hover { color: #111111; opacity: 0.92; box-shadow: 0 0 18px var(--signal-glow); border-color: var(--signal); }
-  .btn-phosphor {
-    background: var(--phosphor); color: #09120E; border-color: var(--phosphor);
-  }
-  .btn-phosphor:hover { color: #09120E; opacity: 0.92; box-shadow: 0 0 18px var(--phosphor-glow); }
-
-  /* HERO — faithful to the Teletela 1984 artwork */
-  .hero { padding: 68px 0 76px; }
-  .hero-grid {
-    display: grid;
-    grid-template-columns: 0.95fr 1.05fr;
-    gap: 44px;
-    align-items: center;
-  }
-  @media (max-width: 920px) {
-    .hero-grid { grid-template-columns: 1fr; }
-  }
-
-  .hero-lockup {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    margin-bottom: 20px;
-  }
-  .eye-hero {
-    width: 72px;
-    height: 72px;
-    flex-shrink: 0;
-    filter: drop-shadow(0 0 12px var(--phosphor-glow));
-    cursor: pointer;
-  }
-  .hero-title {
-    font-family: var(--display);
-    font-size: clamp(46px, 6vw, 68px);
-    font-weight: 800;
-    line-height: 0.95;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-  }
-  .hero-sub {
-    font-size: 16px;
-    color: var(--text);
-    opacity: 0.88;
-    max-width: 440px;
-    margin-bottom: 24px;
-    line-height: 1.6;
-  }
-  .spec-row {
+  .stage-toolbar {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 28px;
-  }
-  .spec-tag {
-    display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 12px;
-    border-radius: 6px;
-    background: var(--surface);
-    border: 1px solid var(--border-strong);
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 18px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  .stage-label {
+    font-family: var(--mono);
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-  }
-  .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; }
-
-  /* INSTRUMENT WINDOW MOCKUP */
-  .stage { position: relative; padding-bottom: 34px; }
-
-  .telescreen {
-    background: var(--surface-panel);
-    border: 1.5px solid var(--border-strong);
-    border-radius: 12px;
-    box-shadow: 0 0 42px var(--phosphor-glow), 0 24px 60px rgba(0,0,0,0.55);
-    overflow: hidden;
-  }
-  .ts-chrome {
-    display: flex; align-items: center; gap: 6px;
-    padding: 9px 13px;
-    background: var(--surface-hi);
-    border-bottom: 1px solid var(--border);
-  }
-  .dot-mac { width: 9px; height: 9px; border-radius: 50%; }
-
-  .ts-header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 16px 10px;
-    border-bottom: 1px solid var(--border);
-  }
-  .ts-brand {
-    display: flex; align-items: center; gap: 8px;
-    font-family: var(--display); font-size: 21px; font-weight: 800; letter-spacing: 0.8px;
-  }
-  .ts-status {
-    padding: 8px 16px;
-    font-size: 10.5px;
+    color: var(--phosphor);
     letter-spacing: 0.8px;
-    color: var(--muted);
-    border-bottom: 1px solid var(--border);
   }
-  .ts-status span { color: var(--phosphor); font-weight: 700; }
-
-  .ts-body { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
-
-  /* 3 Industrial Instrument Cards with corner rivets */
-  .inst-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .inst-card {
-    position: relative;
+  .stage-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pill-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border-hi);
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    padding: 10px 10px 8px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
   }
-  /* Corner rivets */
-  .inst-card::before, .inst-card::after {
-    content: "";
-    position: absolute;
-    width: 4px; height: 4px;
-    border-radius: 50%;
-    background: var(--border-strong);
-    top: 6px;
+  .pill-btn.active { border-color: var(--phosphor); color: var(--phosphor); background: var(--phosphor-dim); }
+  .pill-btn.danger.active { border-color: var(--signal); color: var(--signal); background: var(--signal-dim); }
+
+  .stage-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 24px;
+    align-items: center;
   }
-  .inst-card::before { left: 6px; }
-  .inst-card::after { right: 6px; }
 
-  .inst-label { font-size: 9.5px; color: var(--muted); letter-spacing: 0.6px; margin-top: 2px; }
-  .inst-val { font-size: 20px; font-weight: 800; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
-
-  /* Segmented LED bar + Orange alert */
-  .led-strip {
+  /* Live Simulated HUD */
+  .hud {
+    --h-bg: #0E1110;
+    --h-surf: #141917;
+    --h-text: #E8EFEA;
+    --h-muted: #84968C;
+    --h-border: #26312C;
+    --h-accent: #00E599;
+    --h-signal: #FF6B00;
+    --h-bar: #1E2723;
+    background: var(--h-bg);
+    color: var(--h-text);
+    border: 1.5px solid var(--h-border);
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    transition: all 0.25s ease;
+  }
+  .hud.light {
+    --h-bg: #F3EFE6;
+    --h-surf: #EAE4D7;
+    --h-text: #181C1A;
+    --h-muted: #5B635E;
+    --h-border: #C9C1B0;
+    --h-accent: #0D7A5F;
+    --h-signal: #D9480F;
+    --h-bar: #D6CFC0;
+  }
+  .hud-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 8px 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 7px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--h-border);
   }
-  .leds { display: flex; gap: 3px; flex: 1; }
-  .led { width: 5px; height: 14px; border-radius: 1.5px; background: var(--border); }
-  .led.on { background: #9FB5A9; }
-  .led.hot { background: var(--phosphor); }
+  .hud-brand { display: flex; align-items: center; gap: 8px; }
+  .hud-title { font-family: var(--mono); font-size: 13px; font-weight: 800; }
+  .hud-sub { font-family: var(--mono); font-size: 9px; color: var(--h-accent); }
+  .hud-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+  .hud-tab {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    padding: 5px; border-radius: 6px;
+    border: 1px solid var(--h-border); background: var(--h-surf); color: var(--h-muted);
+    cursor: pointer;
+  }
+  .hud-tab.active { border-color: var(--h-accent); color: var(--h-accent); background: rgba(0,229,153,0.1); }
+  .hud-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 10px; }
+  .hud-kpi {
+    position: relative;
+    background: var(--h-surf);
+    border: 1px solid var(--h-border);
+    border-radius: 8px;
+    padding: 8px;
+  }
+  .hud-kpi::before, .hud-kpi::after {
+    content: ""; position: absolute; top: 4px; width: 3.5px; height: 3.5px;
+    border-radius: 50%; background: var(--h-border);
+  }
+  .hud-kpi::before { left: 4px; } .hud-kpi::after { right: 4px; }
+  .hud-kpi-l { font-family: var(--mono); font-size: 8.5px; color: var(--h-muted); text-transform: uppercase; }
+  .hud-kpi-v { font-family: var(--mono); font-size: 15px; font-weight: 800; margin-top: 2px; }
+  .hud-kpi-s { font-family: var(--mono); font-size: 8.5px; color: var(--h-muted); }
 
-  .alert-pill {
-    background: var(--signal);
-    color: #111111;
+  .hud-card {
+    background: var(--h-surf);
+    border: 1px solid var(--h-border);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 9px;
+  }
+  .hud-led-bar {
+    display: grid; grid-template-columns: repeat(20, 1fr); gap: 2.5px;
+    height: 10px; padding: 2px; background: var(--h-bg);
+    border: 1px solid var(--h-border); border-radius: 5px; margin: 7px 0;
+  }
+  .hud-led { border-radius: 1.5px; background: var(--h-bar); transition: all 0.2s; }
+  .hud-led.ok { background: var(--h-accent); box-shadow: 0 0 5px var(--h-accent); }
+  .hud-led.warn { background: var(--warn); }
+  .hud-led.err { background: var(--h-signal); box-shadow: 0 0 6px var(--h-signal); }
+
+  .hud-stamp {
+    display: none;
+    padding: 7px 9px;
+    border-radius: 7px;
+    border: 1px dashed var(--h-signal);
+    background: rgba(255, 107, 0, 0.13);
+    color: var(--h-signal);
+    font-family: var(--mono);
     font-size: 10px;
     font-weight: 800;
-    padding: 5px 9px;
-    border-radius: 5px;
-    letter-spacing: 0.3px;
-    white-space: nowrap;
+    margin-bottom: 9px;
   }
+  .hud-stamp.show { display: block; }
 
-  /* Oscilloscope box */
-  .scope-box {
+  .stage-notes { display: flex; flex-direction: column; gap: 14px; }
+  .note-item {
+    padding: 14px 16px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: rgba(15, 21, 18, 0.72);
+  }
+  .note-item h3 {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--phosphor);
+    margin-bottom: 4px;
+  }
+  .note-item p { font-size: 13.5px; color: var(--muted); }
+
+  /* ---------- BENTO GRID ---------- */
+  .section { padding: 48px 0 72px 0; }
+  .sec-title {
+    font-family: var(--display);
+    font-size: clamp(36px, 5vw, 54px);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 10px;
+  }
+  .sec-sub { color: var(--muted); font-size: 16px; margin-bottom: 32px; max-width: 560px; }
+
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 16px;
+  }
+  .bento-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 6px;
-    height: 68px;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .ts-footer {
-    font-size: 9.5px;
-    letter-spacing: 1px;
-    color: var(--muted);
-    padding-top: 2px;
-  }
-
-  /* Overlapping Dossiê Light Mode Card */
-  .dossie-float {
-    position: absolute;
-    right: -12px;
-    bottom: 0;
-    width: 220px;
-    background: #F4F1EA;
-    color: #181C1A;
-    border: 1.5px solid #C8C0B0;
-    border-radius: 9px;
-    padding: 10px 11px;
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
-    cursor: pointer;
-    transition: transform 0.15s ease;
-  }
-  .dossie-float:hover { transform: translateY(-3px); }
-  .dossie-title { font-size: 10.5px; font-weight: 800; margin-bottom: 6px; border-bottom: 1px solid #D8D1C3; padding-bottom: 4px; }
-  .dossie-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; font-size: 9px; }
-  .dossie-kpis strong { display: block; font-size: 11px; }
-  .dossie-stamp {
-    display: inline-block;
-    margin-top: 7px;
-    float: right;
-    border: 1.5px solid #D9480F;
-    color: #D9480F;
-    font-size: 8.5px;
-    font-weight: 800;
-    padding: 2px 6px;
-    border-radius: 3px;
-    transform: rotate(-4deg);
-    letter-spacing: 0.6px;
-  }
-
-  /* Sections */
-  section { padding: 56px 0; border-top: 1px solid var(--border); }
-  .sec-kicker { font-size: 11px; color: var(--phosphor); letter-spacing: 1.2px; margin-bottom: 6px; }
-  h2 { font-family: var(--display); font-size: 36px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 24px; }
-
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  @media (max-width: 780px) { .grid-3 { grid-template-columns: 1fr; } }
-  .feat {
-    background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: 9px;
-    padding: 20px;
-  }
-  .feat h3 { font-family: var(--display); font-size: 22px; letter-spacing: 0.6px; margin-bottom: 6px; color: var(--phosphor); }
-  .feat p { font-size: 12.5px; color: var(--muted); }
-
-  /* Support PIX */
-  .pix-box {
-    background: var(--surface);
-    border: 1.5px solid var(--border-strong);
-    border-radius: 10px;
+    border-radius: 14px;
     padding: 24px;
-    display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 24px; align-items: center;
+    transition: border-color 0.2s, transform 0.2s;
   }
-  @media (max-width: 760px) { .pix-box { grid-template-columns: 1fr; } }
-  .pix-vals { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-  .pix-v {
-    padding: 7px 13px; border-radius: 6px; border: 1px solid var(--border-strong);
-    background: var(--bg); color: var(--text); font-family: var(--mono);
-    font-size: 12px; font-weight: 700; cursor: pointer;
+  .bento-card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+  .span-7 { grid-column: span 7; }
+  .span-5 { grid-column: span 5; }
+  .bento-tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--phosphor);
+    background: var(--phosphor-dim);
+    padding: 3px 8px;
+    border-radius: 5px;
+    margin-bottom: 12px;
   }
-  .pix-v.active { border-color: var(--signal); color: var(--signal); box-shadow: 0 0 12px var(--signal-glow); }
+  .bento-tag.orange { color: var(--signal); background: var(--signal-dim); }
+  .bento-card h3 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+  .bento-card p { font-size: 14px; color: var(--muted); }
 
+  .provider-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .p-pill {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 5px 10px; border-radius: 6px;
+    border: 1px solid var(--border-hi); background: var(--surface-2);
+  }
+  .p-pill.live { border-color: var(--phosphor); color: var(--phosphor); }
+
+  /* ---------- SUPPORT & FOOTER ---------- */
+  .support-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 30px;
+    border-radius: 16px;
+    border: 1px solid var(--border-hi);
+    background: linear-gradient(135deg, rgba(0,229,153,0.07), rgba(255,107,0,0.07));
+  }
   footer {
     border-top: 1px solid var(--border);
-    padding: 26px 0;
+    padding: 28px 0 40px 0;
     text-align: center;
-    font-size: 11px;
-    letter-spacing: 1px;
+    font-family: var(--mono);
+    font-size: 11.5px;
     color: var(--muted);
   }
 
-  .toast {
-    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(40px);
-    background: var(--surface-hi); color: var(--phosphor); border: 1px solid var(--phosphor);
-    font-size: 11.5px; font-weight: 700; padding: 9px 16px; border-radius: 6px;
-    opacity: 0; transition: all 0.2s; pointer-events: none; z-index: 99;
+  @media (max-width: 860px) {
+    .nav-links { display: none; }
+    .stage-grid { grid-template-columns: 1fr; }
+    .span-7, .span-5 { grid-column: span 12; }
   }
-  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
 </style>
 </head>
 <body>
+<div class="bg-grid"></div>
 
-  <!-- Radar & Crosshair Technical Backdrop -->
-  <svg class="radar-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
-    <circle cx="720" cy="450" r="240" stroke="var(--radar-line)" stroke-width="1"/>
-    <circle cx="720" cy="450" r="420" stroke="var(--radar-line)" stroke-width="1"/>
-    <circle cx="720" cy="450" r="620" stroke="var(--radar-line)" stroke-width="1"/>
-    <line x1="0" y1="450" x2="1440" y2="450" stroke="var(--radar-line)" stroke-width="1"/>
-    <line x1="720" y1="0" x2="720" y2="900" stroke="var(--radar-line)" stroke-width="1"/>
-    <line x1="200" y1="0" x2="1240" y2="900" stroke="var(--radar-line)" stroke-width="0.6"/>
-    <line x1="1240" y1="0" x2="200" y2="900" stroke="var(--radar-line)" stroke-width="0.6"/>
-  </svg>
-
-  <div class="page-wrap">
-    <nav>
-      <div class="container nav-inner">
-        <div class="brand-nav" onclick="eyeEasterEgg()" title="Clique 5x para o segredo de 1984">
-          <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
-            <path d="M6 14V6H14M34 6H42V14M42 34V42H34M14 42H6V34" stroke="var(--phosphor)" stroke-width="2.5"/>
-            <path d="M9 24C13 16.5 18 13.5 24 13.5C30 13.5 35 16.5 39 24C35 31.5 30 34.5 24 34.5C18 34.5 13 31.5 9 24Z" stroke="var(--phosphor)" stroke-width="2"/>
-            <circle cx="24" cy="24" r="6" stroke="var(--phosphor)" stroke-width="2"/>
-            <circle cx="24" cy="24" r="2.5" fill="var(--phosphor)"/>
-          </svg>
-          <span>OLHO NO TOKEN</span>
-        </div>
-        <div class="nav-actions">
-          <button class="btn" id="theme-btn" onclick="toggleTheme()">☀ DOSSIÊ</button>
-          <a class="btn btn-signal" href="#apoiar">☕ Apoiar</a>
-        </div>
-      </div>
+<header>
+  <div class="container nav">
+    <a class="brand" href="#">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+        <path d="M2 16C5.5 9.5 10.3 6.5 16 6.5C21.7 6.5 26.5 9.5 30 16C26.5 22.5 21.7 25.5 16 25.5C10.3 25.5 5.5 22.5 2 16Z" stroke="#ECF3EE" stroke-width="2"/>
+        <circle cx="16" cy="16" r="5.5" fill="#00E599"/>
+        <circle cx="16" cy="16" r="2.2" fill="#080C0A"/>
+      </svg>
+      <span class="brand-name">OLHO NO TOKEN</span>
+      <span class="ver-pill">v0.3.1</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#simulador">Simulador</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#apoiar">Apoiar</a>
     </nav>
-
-    <main>
-      <div class="container hero">
-        <div class="hero-grid">
-          <!-- Left Column -->
-          <div>
-            <div class="hero-lockup">
-              <svg class="eye-hero" onclick="eyeEasterEgg()" viewBox="0 0 64 64" fill="none">
-                <path d="M8 20V8H20M44 8H56V20M56 44V56H44M20 56H8V44" stroke="var(--phosphor)" stroke-width="2.5"/>
-                <line x1="32" y1="2" x2="32" y2="12" stroke="var(--phosphor)" stroke-width="1.8"/>
-                <line x1="32" y1="52" x2="32" y2="62" stroke="var(--phosphor)" stroke-width="1.8"/>
-                <line x1="2" y1="32" x2="12" y2="32" stroke="var(--phosphor)" stroke-width="1.8"/>
-                <line x1="52" y1="32" x2="62" y2="32" stroke="var(--phosphor)" stroke-width="1.8"/>
-                <path d="M12 32C17.5 22 24 18 32 18C40 18 46.5 22 52 32C46.5 42 40 46 32 46C24 46 17.5 42 12 32Z" stroke="var(--phosphor)" stroke-width="2.2"/>
-                <circle cx="32" cy="32" r="8.5" stroke="var(--phosphor)" stroke-width="2.2"/>
-                <circle cx="32" cy="32" r="3.5" fill="var(--phosphor)"/>
-              </svg>
-              <h1 class="hero-title">OLHO NO TOKEN</h1>
-            </div>
-
-            <p class="hero-sub">
-              O Grande Irmão dos seus tokens de IA.<br/>
-              <b>100% local · 0 tokens gastos.</b>
-            </p>
-
-            <div class="spec-row">
-              <span class="spec-tag"><span style="color:var(--phosphor)">◉</span> TELETELA LOCAL</span>
-              <span class="spec-tag"><span style="color:var(--signal)">⚡</span> 0 TOKENS DE IA</span>
-              <span class="spec-tag"><span style="color:var(--signal)">☕</span> OPEN SOURCE</span>
-            </div>
-
-            <div class="hero-ctas">
-              <a class="btn btn-phosphor" href="#baixar">⬇ BAIXAR v0.2.0 (WINDOWS)</a>
-              <a class="btn" href="https://github.com/Fms92/olho-no-token" target="_blank">⌘ REPOSITÓRIO GITHUB</a>
-            </div>
-          </div>
-
-          <!-- Right Column: Industrial Telescreen HUD -->
-          <div class="stage">
-            <div class="telescreen">
-              <div class="ts-chrome">
-                <span class="dot-mac" style="background:#FF5F56"></span>
-                <span class="dot-mac" style="background:#FFBD2E"></span>
-                <span class="dot-mac" style="background:#27C93F"></span>
-              </div>
-              <div class="ts-header">
-                <div class="ts-brand">
-                  <svg width="22" height="22" viewBox="0 0 48 48" fill="none">
-                    <path d="M6 14V6H14M34 6H42V14M42 34V42H34M14 42H6V34" stroke="var(--phosphor)" stroke-width="2.5"/>
-                    <path d="M9 24C13 16.5 18 13.5 24 13.5C30 13.5 35 16.5 39 24C35 31.5 30 34.5 24 34.5C18 34.5 13 31.5 9 24Z" stroke="var(--phosphor)" stroke-width="2"/>
-                    <circle cx="24" cy="24" r="5" fill="var(--phosphor)"/>
-                  </svg>
-                  OLHO NO TOKEN
-                </div>
-                <a class="btn btn-signal" style="padding:5px 10px; font-size:11px;" href="#apoiar">☕ Apoiar</a>
-              </div>
-              <div class="ts-status">
-                STATUS: <span>VIGILÂNCIA ATIVA · ANTIGRAVITY + CLAUDE</span>
-              </div>
-
-              <div class="ts-body">
-                <div class="inst-grid">
-                  <!-- Card 1: Equalizer -->
-                  <div class="inst-card">
-                    <div class="inst-label">EFETIVO 5H:</div>
-                    <div class="inst-val">142.8k</div>
-                    <svg viewBox="0 0 100 32" width="100%" height="32">
-                      <rect x="4" y="22" width="6" height="10" fill="#32443C"/>
-                      <rect x="14" y="18" width="6" height="14" fill="#32443C"/>
-                      <rect x="24" y="24" width="6" height="8" fill="#32443C"/>
-                      <rect x="34" y="14" width="6" height="18" fill="#32443C"/>
-                      <rect x="44" y="20" width="6" height="12" fill="#32443C"/>
-                      <rect x="54" y="16" width="6" height="16" fill="#466155"/>
-                      <rect x="64" y="12" width="6" height="20" fill="#466155"/>
-                      <rect x="74" y="10" width="6" height="22" fill="var(--phosphor)"/>
-                      <rect x="84" y="4" width="6" height="28" fill="var(--phosphor)"/>
-                    </svg>
-                  </div>
-
-                  <!-- Card 2: Analog Semicircle Gauge -->
-                  <div class="inst-card">
-                    <div class="inst-label">CACHE:</div>
-                    <div class="inst-val">96.4%</div>
-                    <svg viewBox="0 0 100 36" width="100%" height="34">
-                      <path d="M 14 34 A 36 36 0 0 1 86 34" stroke="#2D3D36" stroke-width="10" stroke-dasharray="5 3" fill="none"/>
-                      <path d="M 14 34 A 36 36 0 0 1 84 26" stroke="#9BB0A5" stroke-width="10" stroke-dasharray="5 3" fill="none"/>
-                    </svg>
-                  </div>
-
-                  <!-- Card 3: Histogram -->
-                  <div class="inst-card">
-                    <div class="inst-label">RITMO:</div>
-                    <div class="inst-val">0.7x</div>
-                    <svg viewBox="0 0 100 32" width="100%" height="32">
-                      <rect x="4" y="18" width="6" height="14" fill="#89A094"/>
-                      <rect x="14" y="14" width="6" height="18" fill="#89A094"/>
-                      <rect x="24" y="10" width="6" height="22" fill="#89A094"/>
-                      <rect x="34" y="16" width="6" height="16" fill="#89A094"/>
-                      <rect x="44" y="6" width="6" height="26" fill="#89A094"/>
-                      <rect x="54" y="12" width="6" height="20" fill="#4B6257"/>
-                      <rect x="64" y="20" width="6" height="12" fill="#374B42"/>
-                      <rect x="74" y="14" width="6" height="18" fill="#374B42"/>
-                      <rect x="84" y="8" width="6" height="24" fill="#374B42"/>
-                    </svg>
-                  </div>
-                </div>
-
-                <!-- Segmented LED bar + Signal Orange Alert -->
-                <div class="led-strip">
-                  <div class="leds">
-                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
-                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
-                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
-                    <span class="led on"></span><span class="led on"></span><span class="led on"></span>
-                    <span class="led"></span><span class="led"></span><span class="led"></span>
-                  </div>
-                  <div class="alert-pill">ALERTA: CONTEXTO 152k — RODE /COMPACT</div>
-                </div>
-
-                <!-- Oscilloscope waveform -->
-                <div class="scope-box">
-                  <svg viewBox="0 0 420 56" width="100%" height="100%" preserveAspectRatio="none">
-                    <path d="M0 36 Q 25 22, 50 34 T 100 30 T 150 26 T 200 32 T 250 16 T 300 28 T 350 22 T 420 26"
-                          stroke="var(--phosphor)" stroke-width="2" fill="none"/>
-                  </svg>
-                </div>
-
-                <div class="ts-footer">MINISTÉRIO DA ECONOMIA DE TOKENS · 1984</div>
-              </div>
-            </div>
-
-            <!-- Overlapping Dossiê Light Mode Preview -->
-            <div class="dossie-float" onclick="toggleTheme()" title="Clique para alternar para o modo Dossiê">
-              <div class="dossie-title">Dossiê / Light Mode</div>
-              <div class="dossie-kpis">
-                <div>EFETIVO 5H<strong>142.8k</strong></div>
-                <div>CACHE<strong>96.4%</strong></div>
-                <div>RITMO<strong>0.7x</strong></div>
-              </div>
-              <div class="dossie-stamp">DOSSIÊ #1984</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <section id="baixar">
-        <div class="container">
-          <div class="sec-kicker">◉ ESPECIFICAÇÕES DO INSTRUMENTO</div>
-          <h2>Vigilância total, zero desperdício</h2>
-          <div class="grid-3">
-            <div class="feat">
-              <h3>100% LOCAL</h3>
-              <p>Lê apenas arquivos de telemetria locais (Antigravity + Claude Code). Nenhum prompt ou código sai da sua máquina.</p>
-            </div>
-            <div class="feat">
-              <h3>0 TOKENS DE IA</h3>
-              <p>Roda em segundo plano sem fazer chamadas de API. O monitor nunca consome a cota que ele vigia.</p>
-            </div>
-            <div class="feat">
-              <h3>CRIME DE CONTEXTO</h3>
-              <p>Avisa automaticamente quando uma conversa passa de 150k tokens e sugere <code>/compact</code> na hora certa.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="apoiar">
-        <div class="container">
-          <div class="pix-box">
-            <div>
-              <div class="sec-kicker">◉ DOSSIÊ DE APOIO · PIX</div>
-              <h2 style="margin-bottom:8px;">Pague um café ao Ministério ☕</h2>
-              <p style="font-size:13px; color:var(--muted);">
-                O <b>Olho No Token</b> é gratuito e open-source. Se ele te ajuda a economizar cota no dia a dia, considere apoiar o desenvolvimento via PIX — totalmente opcional.
-              </p>
-              <div class="pix-vals">
-                <button class="pix-v" onclick="pickPix(2, this)">☕ R$ 2</button>
-                <button class="pix-v active" onclick="pickPix(5, this)">☕ R$ 5</button>
-                <button class="pix-v" onclick="pickPix(10, this)">🍰 R$ 10</button>
-                <button class="pix-v" onclick="pickPix(25, this)">🚀 R$ 25</button>
-              </div>
-              <button class="btn btn-signal" onclick="copyPix()">COPIAR CHAVE PIX</button>
-            </div>
-            <div style="text-align:center; padding:18px; border:1px dashed var(--border-strong); border-radius:8px; background:var(--bg);">
-              <div style="font-size:11px; color:var(--phosphor); margin-bottom:6px;">CHAVE PIX (TAXA 0%)</div>
-              <div id="pix-key" style="font-size:13px; font-weight:700; word-break:break-all;">sua-chave-pix@exemplo.com</div>
-              <div id="pix-note" style="font-size:11px; color:var(--muted); margin-top:8px;">Valor selecionado: R$ 5,00</div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <footer>
-      <div class="container">
-        MINISTÉRIO DA ECONOMIA DE TOKENS · 1984 · OLHO NO TOKEN v0.2.0 · OPEN SOURCE
-      </div>
-    </footer>
+    <div class="nav-cta">
+      <a class="btn" href="https://github.com/Fms92/olho-no-token" target="_blank">⌘ GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/Fms92/olho-no-token/releases" target="_blank">⬇ Baixar .exe</a>
+    </div>
   </div>
+</header>
 
-  <div class="toast" id="toast">Copiado!</div>
+<main class="container">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-badge"><span class="dot"></span> TAURI v2 (RUST) · 100% LOCAL · 0 TOKENS DE IA</div>
+    <h1>MONITORE SEUS TOKENS.<br/><span class="accent">SEM GASTAR NENHUM.</span></h1>
+    <p>HUD flutuante para Windows que vigia seu consumo real no Antigravity e Claude Code. Ritmo por hora, Cache Hit e alertas de <code>/compact</code> direto na sua tela.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="https://github.com/Fms92/olho-no-token/releases" target="_blank">⬇ Baixar Instalador Windows</a>
+      <a class="btn" href="https://github.com/Fms92/olho-no-token" target="_blank">⌘ Código-Fonte (MIT)</a>
+    </div>
+    <div class="cmd-bar">
+      <span>$</span>
+      <code id="clone-cmd">git clone https://github.com/Fms92/olho-no-token.git</code>
+      <button class="cmd-copy" onclick="copyClone()">COPIAR</button>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE LIVE SIMULATOR -->
+  <section id="simulador" class="stage-wrap">
+    <svg class="stage-radar" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid slice">
+      <circle cx="220" cy="210" r="140" fill="none" stroke="#00E599" stroke-width="0.6" stroke-dasharray="4 6"/>
+      <circle cx="220" cy="210" r="240" fill="none" stroke="#00E599" stroke-width="0.5"/>
+      <line x1="0" y1="210" x2="800" y2="210" stroke="#00E599" stroke-width="0.4"/>
+      <line x1="220" y1="0" x2="220" y2="420" stroke="#00E599" stroke-width="0.4"/>
+    </svg>
+
+    <div class="stage-toolbar">
+      <div class="stage-label">◉ SIMULADOR AO VIVO · TESTE O HUD AGORA</div>
+      <div class="stage-controls">
+        <button class="pill-btn active" id="btn-dark" onclick="setHudTheme('dark')">TELETELA (DARK)</button>
+        <button class="pill-btn" id="btn-light" onclick="setHudTheme('light')">DOSSIÊ #1984 (LIGHT)</button>
+        <button class="pill-btn danger" id="btn-bloat" onclick="toggleBloat()">⚡ SIMULAR CRIME DE CONTEXTO</button>
+      </div>
+    </div>
+
+    <div class="stage-grid">
+      <!-- LIVE HUD -->
+      <div class="hud" id="sim-hud">
+        <div class="hud-top">
+          <div class="hud-brand">
+            <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+              <path d="M2 16C5.5 9.5 10.3 6.5 16 6.5C21.7 6.5 26.5 9.5 30 16C26.5 22.5 21.7 25.5 16 25.5C10.3 25.5 5.5 22.5 2 16Z" stroke="currentColor" stroke-width="2"/>
+              <circle id="sim-iris" cx="16" cy="16" r="5.5" fill="#00E599"/>
+              <circle cx="16" cy="16" r="2.2" fill="#0E1110"/>
+            </svg>
+            <div>
+              <div class="hud-title">OLHO NO TOKEN</div>
+              <div class="hud-sub">◉ TELETELA LOCAL · 0 TOKENS</div>
+            </div>
+          </div>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--h-muted)">13:14:02</span>
+        </div>
+
+        <div class="hud-tabs">
+          <button class="hud-tab active" onclick="setSimWin('5h', this)">5H</button>
+          <button class="hud-tab" onclick="setSimWin('today', this)">HOJE</button>
+          <button class="hud-tab" onclick="setSimWin('7d', this)">7D</button>
+          <button class="hud-tab" onclick="setSimWin('30d', this)">30D</button>
+        </div>
+
+        <div class="hud-kpis">
+          <div class="hud-kpi">
+            <div class="hud-kpi-l">Efetivo</div>
+            <div class="hud-kpi-v" id="s-eff">142.8k</div>
+            <div class="hud-kpi-s" id="s-raw">Bruto: 1.4M</div>
+          </div>
+          <div class="hud-kpi">
+            <div class="hud-kpi-l">Cache Hit</div>
+            <div class="hud-kpi-v" id="s-cache">89.4%</div>
+            <div class="hud-kpi-s" id="s-calls">42 reqs</div>
+          </div>
+          <div class="hud-kpi">
+            <div class="hud-kpi-l">Ritmo / h</div>
+            <div class="hud-kpi-v" id="s-pace">28.5k/h</div>
+            <div class="hud-kpi-s" id="s-ratio">0.9x média</div>
+          </div>
+        </div>
+
+        <div class="hud-stamp" id="s-stamp">[CRIME DE CONTEXTO] Contexto em 168k — rode /compact agora!</div>
+
+        <div class="hud-card">
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;font-weight:700;">
+            <span>CONTEXTO ATUAL</span>
+            <span id="s-ctx-num">68.4k / 200k</span>
+          </div>
+          <div class="hud-led-bar" id="s-led-bar"></div>
+          <svg viewBox="0 0 260 26" style="width:100%;height:24px;display:block;">
+            <polyline id="s-wave" fill="none" stroke="var(--h-accent)" stroke-width="1.6" points="0,13 30,13 42,7 54,20 68,6 82,19 96,12 130,13 146,8 160,18 176,11 210,13 226,9 240,17 260,13"/>
+          </svg>
+        </div>
+
+        <div style="text-align:center;font-family:var(--mono);font-size:9px;color:var(--h-muted);">
+          MINISTÉRIO DA ECONOMIA DE TOKENS · 1984
+        </div>
+      </div>
+
+      <!-- STAGE NOTES -->
+      <div class="stage-notes">
+        <div class="note-item">
+          <h3>01 · INSTRUMENTOS INDUSTRIAIS</h3>
+          <p>Barra de 20 LEDs segmentada, osciloscópio de pulso e leitura por janela (5h, Hoje, 7d, 30d) para você bater o olho e saber se está queimando cota rápido demais.</p>
+        </div>
+        <div class="note-item">
+          <h3>02 · ALERTA DE /COMPACT ANTES DO LIMITE</h3>
+          <p>Passou de 150k tokens na conversa? O Olho muda para Laranja Sinalização e carimba <b>[CRIME DE CONTEXTO]</b> para você compactar antes de estourar a cota.</p>
+        </div>
+        <div class="note-item">
+          <h3>03 · MODO TELETELA &amp; DOSSIÊ #1984</h3>
+          <p>Alterne entre o modo escuro radar fósforo e o modo claro em papel de arquivo sem reiniciar o app.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BENTO FEATURES -->
+  <section id="recursos" class="section">
+    <h2 class="sec-title">FEITO PARA QUEM CODA COM IA TODO DIA</h2>
+    <p class="sec-sub">Inspirado em instrumentos industriais e na estética de 1984 — sem telemetria, sem login e sem gastar 1 único token.</p>
+
+    <div class="bento">
+      <div class="bento-card span-7">
+        <span class="bento-tag">ZERO TELEMETRIA</span>
+        <h3>100% Local. 0 Tokens de IA Gastos.</h3>
+        <p>O Olho No Token lê apenas os arquivos de log locais já gravados no seu computador, com cache incremental por data de modificação. Nenhuma chamada de API, nenhuma chave exposta, nenhum dado sai da sua máquina.</p>
+      </div>
+      <div class="bento-card span-5">
+        <span class="bento-tag orange">TAURI v2 · RUST</span>
+        <h3>Leve como uma pena (~5 MB)</h3>
+        <p>Compilado em Rust com Edge WebView2 nativo do Windows. Sem bloat de Electron e com build 100% transparente via GitHub Actions.</p>
+      </div>
+      <div class="bento-card span-5">
+        <span class="bento-tag">MULTI-PROVEDOR</span>
+        <h3>Seus agentes em um só HUD</h3>
+        <p>Acompanhe tudo no mesmo painel flutuante sempre no topo ou recolhido em mini pílula.</p>
+        <div class="provider-pills">
+          <span class="p-pill live">● Antigravity</span>
+          <span class="p-pill live">● Claude Code</span>
+          <span class="p-pill">Codex CLI (breve)</span>
+          <span class="p-pill">Cursor (breve)</span>
+        </div>
+      </div>
+      <div class="bento-card span-7">
+        <span class="bento-tag orange">MEME &amp; UTILIDADE</span>
+        <h3>Olhooooo no token!</h3>
+        <p>Saiba na hora se está usando modelo pesado (Opus / High) para tarefas simples que o Gemini 4 Neon (Low) resolveria gastando uma fração da cota — e descubra o Easter Egg secreto clicando 5x no Olho.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SUPPORT -->
+  <section id="apoiar" class="section">
+    <div class="support-box">
+      <div>
+        <span class="bento-tag orange">OPEN SOURCE · MIT</span>
+        <h2 class="sec-title" style="font-size:38px;margin-bottom:6px;">CURTIU? PAGUE UM CAFÉ ☕</h2>
+        <p style="color:var(--muted);max-width:520px;font-size:14.5px;">O Olho No Token é 100% gratuito e open-source. Se ele te ajuda a economizar cota todo dia, apoie o desenvolvimento direto pelo app ou deixe uma estrela no GitHub.</p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a class="btn btn-signal" href="https://github.com/Fms92/olho-no-token/releases" target="_blank">☕ Baixar &amp; Apoiar no App</a>
+        <a class="btn" href="https://github.com/Fms92/olho-no-token" target="_blank">★ Estrela no GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container">
+    MINISTÉRIO DA ECONOMIA DE TOKENS · 1984 · OLHO NO TOKEN · LICENÇA MIT
+  </div>
+</footer>
 
 <script>
-  let clicks = 0;
-  function showToast(msg, ms = 2200) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), ms);
+  const SIM = {
+    '5h':    { eff: '142.8k', raw: 'Bruto: 1.4M',  cache: '89.4%', calls: '42 reqs',  pace: '28.5k/h', ratio: '0.9x média', ctx: 68400 },
+    'today': { eff: '418.2k', raw: 'Bruto: 4.1M',  cache: '91.2%', calls: '128 reqs', pace: '34.8k/h', ratio: '1.1x média', ctx: 68400 },
+    '7d':    { eff: '2.41M',  raw: 'Bruto: 21.8M', cache: '88.7%', calls: '740 reqs', pace: '31.2k/h', ratio: '1.0x média', ctx: 68400 },
+    '30d':   { eff: '8.95M',  raw: 'Bruto: 79.4M', cache: '89.1%', calls: '2.8k reqs',pace: '29.8k/h', ratio: '1.0x média', ctx: 68400 }
+  };
+  let curWin = '5h', bloat = false;
+
+  const ledBar = document.getElementById('s-led-bar');
+  ledBar.innerHTML = Array.from({ length: 20 }, () => '<div class="hud-led"></div>').join('');
+
+  function renderSim() {
+    const d = SIM[curWin];
+    document.getElementById('s-eff').textContent = d.eff;
+    document.getElementById('s-raw').textContent = d.raw;
+    document.getElementById('s-cache').textContent = d.cache;
+    document.getElementById('s-calls').textContent = d.calls;
+    document.getElementById('s-pace').textContent = d.pace;
+    document.getElementById('s-ratio').textContent = d.ratio;
+
+    const ctxVal = bloat ? 168000 : d.ctx;
+    const pct = Math.round((ctxVal / 200000) * 100);
+    document.getElementById('s-ctx-num').textContent = (ctxVal / 1000).toFixed(1) + 'k / 200k';
+    document.getElementById('s-stamp').classList.toggle('show', bloat);
+    document.getElementById('sim-iris').setAttribute('fill', bloat ? '#FF6B00' : '#00E599');
+
+    const segs = ledBar.querySelectorAll('.hud-led');
+    const lit = Math.round((pct / 100) * segs.length);
+    segs.forEach((s, i) => {
+      s.className = 'hud-led';
+      if (i < lit) s.classList.add(i >= 16 ? 'err' : i >= 12 ? 'warn' : 'ok');
+    });
   }
-  function eyeEasterEgg() {
-    clicks++;
-    if (clicks >= 5) {
-      clicks = 0;
-      showToast('O GRANDE IRMÃO ESTÁ VENDO SEUS TOKENS · 1984', 3200);
-    }
-  }
-  function toggleTheme() {
-    const html = document.documentElement;
-    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    html.setAttribute('data-theme', next);
-    document.getElementById('theme-btn').textContent = next === 'dark' ? '☀ DOSSIÊ' : '☾ TELETELA';
-  }
-  function pickPix(v, btn) {
-    document.querySelectorAll('.pix-v').forEach(b => b.classList.remove('active'));
+
+  function setSimWin(w, btn) {
+    curWin = w;
+    document.querySelectorAll('.hud-tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    document.getElementById('pix-note').textContent = `Valor selecionado: R$ ${v},00`;
+    renderSim();
   }
-  function copyPix() {
-    navigator.clipboard?.writeText(document.getElementById('pix-key').textContent);
-    showToast('Chave PIX copiada!');
+  function setHudTheme(t) {
+    document.getElementById('sim-hud').classList.toggle('light', t === 'light');
+    document.getElementById('btn-dark').classList.toggle('active', t === 'dark');
+    document.getElementById('btn-light').classList.toggle('active', t === 'light');
   }
+  function toggleBloat() {
+    bloat = !bloat;
+    document.getElementById('btn-bloat').classList.toggle('active', bloat);
+    renderSim();
+  }
+  function copyClone() {
+    navigator.clipboard.writeText(document.getElementById('clone-cmd').textContent);
+    const b = document.querySelector('.cmd-copy');
+    b.textContent = 'COPIADO!';
+    setTimeout(() => b.textContent = 'COPIAR', 1600);
+  }
+  renderSim();
 </script>
 </body>
 </html>
