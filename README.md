@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/mascot_ok.jpg" alt="Olli — Mascote do Olho No Token" width="96" />
+<img src="assets/olli_hero.jpg" alt="Olho No Token — Monitor flutuante de tokens de IA para Windows" width="760" />
 
 # OLHO NO TOKEN
 
