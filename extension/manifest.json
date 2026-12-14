@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Olho No Token — Olli",
+  "short_name": "Olho No Token",
+  "version": "0.3.0",
+  "description": "Monitor flutuante 100% local de contexto e tokens no ChatGPT, Gemini, Claude, DeepSeek e Grok — com o mascote Olli.",
+  "permissions": ["storage"],
+  "icons": {
+    "32": "icons/icon32.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Olho No Token — Olli",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "32": "icons/icon32.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://grok.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "assets/mascot_ok.jpg",
+        "assets/mascot_warn.jpg",
+        "assets/mascot_crit.jpg"
+      ],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://grok.com/*"
+      ]
+    }
+  ]
+}
