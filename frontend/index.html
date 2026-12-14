@@ -794,7 +794,13 @@
     if (refreshing) return false;
     refreshing = true;
     try {
-      const data = await bridge.call('get_snapshot');
+      let data = null;
+      if (!bridge.isTauri() && window.location.protocol === 'http:') {
+        const res = await fetch('/api/snapshot', { cache: 'no-store' });
+        if (res.ok) data = await res.json();
+      } else {
+        data = await bridge.call('get_snapshot');
+      }
       if (data) {
         renderData(data);
         return true;

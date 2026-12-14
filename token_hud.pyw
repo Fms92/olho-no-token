@@ -24,6 +24,7 @@ import traceback
 import urllib.parse
 import webbrowser
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -273,6 +274,9 @@ class MultiProviderScanner:
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, int, dict[str, Any] | None, dict[str, Any] | None]] = {}
         self._ann_cache: dict[str, tuple[int, dict[str, Any]]] = {}
+        self._last_sig: Any = None
+        self._last_active_mtime: float = -1.0
+        self._last_result: dict[str, Any] | None = None
 
     def _discover_files(self) -> list[tuple[Path, float, int, str]]:
         if hasattr(analyzer, "find_transcript_files_with_stat"):
@@ -336,6 +340,23 @@ class MultiProviderScanner:
             focused_key = str(focused_item[0])
             if all(str(it[0]) != focused_key for it in target_files):
                 target_files.insert(0, focused_item)
+
+        # Fast-path: if no transcript mtime/size and no focused conversation changed,
+        # skip re-aggregating 29k+ events and just update clock/ago in <1ms.
+        sig = (
+            max_files,
+            focused_ag_id,
+            focused_rank,
+            tuple((str(f), m, s) for f, m, s, _ in target_files),
+        )
+        if sig == self._last_sig and self._last_result is not None:
+            cached_res = dict(self._last_result)
+            cached_res["at"] = now.strftime("%H:%M:%S")
+            if cached_res.get("active") and self._last_active_mtime > 0:
+                act = dict(cached_res["active"])
+                act["updated_ago_s"] = max(0, int(time.time() - self._last_active_mtime))
+                cached_res["active"] = act
+            return cached_res
 
         has_incremental = hasattr(analyzer, "parse_conversation_incremental")
 
@@ -444,7 +465,7 @@ class MultiProviderScanner:
         else:
             alerts.append(("ok", f"Cache em {w_7d['cache_hit_pct']}% · Ritmo e modelos saudáveis"))
 
-        return {
+        result = {
             "at": now.strftime("%H:%M:%S"),
             "scanned": len(target_files),
             "pace_ratio": pace_ratio,
@@ -457,6 +478,10 @@ class MultiProviderScanner:
             },
             "alerts": alerts[:2],
         }
+        self._last_sig = sig
+        self._last_active_mtime = active_mtime
+        self._last_result = result
+        return result
 
 
 # ---------------------------------------------------------------------------
@@ -593,16 +618,56 @@ def _load_state() -> dict[str, Any]:
     return defaults
 
 
+def _start_local_server(api: PulsoAPI) -> tuple[ThreadingHTTPServer, int]:
+    """
+    Serves ui.html and /api/snapshot over 127.0.0.1 so WebView2 polling uses native
+    async fetch() instead of hitting the pythonnet/WinForms STA thread every 2s
+    (completely preventing Windows AppHangB1 deadlocks).
+    """
+    ui_bytes = UI_FILE.read_bytes()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            path = self.path.split("?", 1)[0]
+            if path in ("/", "/index.html", "/ui.html"):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(ui_bytes)
+            elif path == "/api/snapshot":
+                snap = api.get_snapshot()
+                body = json.dumps(snap).encode("utf-8") if snap is not None else b"null"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    port = int(server.server_address[1])
+    threading.Thread(target=server.serve_forever, daemon=True, name="hud_http").start()
+    return server, port
+
+
 def main() -> None:
     setup_crash_handlers()
     state = _load_state()
     api = PulsoAPI(state)
+    server, port = _start_local_server(api)
     is_mini = bool(state.get("mini", False))
     width, height = (320, 50) if is_mini else (390, 650)
 
     win = webview.create_window(
         title="Olho No Token",
-        url=UI_FILE.as_uri(),
+        url=f"http://127.0.0.1:{port}/",
         js_api=api,
         width=width,
         height=height,
@@ -615,7 +680,14 @@ def main() -> None:
         background_color="#FFFFFF" if state.get("theme", "light") == "light" else "#111114",
     )
     api.window = win
-    webview.start(func=api.start_polling, debug=False)
+    try:
+        webview.start(func=api.start_polling, debug=False)
+    finally:
+        api._stop_event.set()
+        try:
+            server.shutdown()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
