@@ -571,7 +571,7 @@ class PulsoAPI:
             def _apply() -> None:
                 try:
                     if self.window:
-                        self.window.resize(216, 226) if val else self.window.resize(390, 650)
+                        self.window.resize(224, 252) if val else self.window.resize(390, 650)
                 except Exception:
                     pass
             threading.Timer(0.05, _apply).start()
@@ -714,7 +714,7 @@ def main() -> None:
     api = PulsoAPI(state)
     server, port = _start_local_server(api)
     is_mini = bool(state.get("mini", False))
-    width, height = (216, 226) if is_mini else (390, 650)
+    width, height = (224, 252) if is_mini else (390, 650)
 
     init_theme = str(state.get("theme", "dark"))
     win = webview.create_window(

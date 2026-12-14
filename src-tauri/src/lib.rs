@@ -801,7 +801,7 @@ fn set_on_top(window: WebviewWindow, enabled: bool) {
 #[tauri::command]
 fn set_mode(window: WebviewWindow, is_mini: bool) {
     let size = if is_mini {
-        LogicalSize::new(216.0, 226.0)
+        LogicalSize::new(224.0, 252.0)
     } else {
         LogicalSize::new(376.0, 640.0)
     };
