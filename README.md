@@ -4,7 +4,7 @@
 
 ---
 
-## ✨ Recursos (`v0.3.0`)
+## Recursos (`v0.3.0`)
 
 - **0 tokens de IA para monitorar**: lê apenas logs locais em disco com varredura direta (`os.scandir`) e leitura incremental por byte-offset.
 - **Detecção instantânea da conversa aberta**: acompanha automaticamente a aba ativa do Antigravity (mesmo sem enviar nova mensagem) com o título oficial da barra lateral.
@@ -20,7 +20,7 @@
 
 ---
 
-## 🚀 Como rodar localmente
+## Como rodar localmente
 
 ### Pré-requisitos
 - Windows 10/11 (com Edge WebView2, já incluso no Windows)
@@ -41,16 +41,16 @@ pythonw token_hud.pyw
 
 ---
 
-## 🗺️ Roadmap
+## Roadmap
 
 - [x] `v0.1.0` — HUD inicial + leitura local do Antigravity
 - [x] `v0.2.0` — Modo Escuro/Claro, suporte ao Claude Code e Landing Page (`site/index.html`)
-- [ ] `v0.3.0` — Migração para **Tauri v2 (Rust)** (executável leve de ~5 MB, bandeja do sistema e releases via GitHub Actions)
-- [ ] `v0.4.0` — Suporte a Codex CLI, Cursor e estimativa de custo por modelo
+- [x] `v0.3.0` — Base **Tauri v2 (Rust)**, scanner direto de alta velocidade, detecção automática de conversa aberta, mascote 3D interativo e log local sanitizado
+- [ ] `v0.4.0` — Suporte a Codex CLI, Cursor, Sentry opt-in e estimativa de custo por modelo
 
 ---
 
-## 🤝 Contribuindo & Apoio
+## Contribuindo & Apoio
 
 Contribuições são muito bem-vindas! Veja o guia em [CONTRIBUTING.md](CONTRIBUTING.md) para abrir issues ou pull requests.
 
@@ -58,7 +58,7 @@ Se o projeto te ajuda no dia a dia, você pode deixar uma **★ estrela no repos
 
 ---
 
-## 📄 Licença
+## Licença
 
 Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais detalhes.
 
