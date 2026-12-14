@@ -852,6 +852,13 @@
               <span>Sempre no topo</span>
               <div class="switch on" id="sw-ontop" onclick="toggleOnTop()"></div>
             </div>
+            <div class="toggle-row">
+              <span style="display:flex;align-items:center;gap:6px;">
+                Alerta sonoro
+                <button class="btn-outline" style="padding:2px 6px;font-size:9.5px;" onclick="playAlertChime('critico')">Testar</button>
+              </span>
+              <div class="switch" id="sw-sound" onclick="toggleSound()"></div>
+            </div>
             <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 2s, sem telemetria e sem gastar tokens.</div>
             <button class="btn-outline" style="margin-top:2px;" onclick="openLogs()">
               <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
@@ -888,9 +895,43 @@
   <div class="toast" id="toast">Copiado!</div>
 
 <script>
-  let state = { win: '5h', theme: 'dark', onTop: true, mini: false };
+  let state = { win: '5h', theme: 'dark', onTop: true, mini: false, sound: false };
   let lastData = null;
+  let lastBloatLevel = null;
   let eyeClicks = 0;
+
+  // Gentle Nintendo-inspired Web Audio chime (zero external audio files)
+  function playAlertChime(level) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      const notes = level === 'critico' ? [587.33, 783.99, 1046.5] : [523.25, 659.25];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.11);
+        gain.gain.setValueAtTime(0.001, now + i * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.11 + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.11);
+        osc.stop(now + i * 0.11 + 0.24);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 900);
+    } catch (e) {}
+  }
+
+  function toggleSound() {
+    state.sound = !state.sound;
+    document.getElementById('sw-sound').classList.toggle('on', state.sound);
+    try { localStorage.setItem('olli_sound', state.sound ? '1' : '0'); } catch (e) {}
+    bridge.call('set_sound', { enabled: state.sound });
+    if (state.sound) playAlertChime('atencao');
+  }
 
   const QUOTES_1984 = [
     "O GRANDE IRMÃO ESTÁ VENDO SEUS TOKENS.",
@@ -1055,6 +1096,12 @@
         act.bloat === 'atencao' ? 'Atenção — considere /compact' : 'Vigilância normal';
       document.getElementById('ctx-ago').textContent = act.updated_ago_s < 60 ? `${act.updated_ago_s}s atrás` : `${Math.round(act.updated_ago_s/60)}m atrás`;
       eyeState = act.bloat === 'critico' ? 'err' : act.bloat === 'atencao' ? 'warn' : '';
+      if (state.sound && lastBloatLevel !== null && act.bloat !== lastBloatLevel) {
+        if (act.bloat === 'critico' || (act.bloat === 'atencao' && lastBloatLevel === 'ok')) {
+          playAlertChime(act.bloat);
+        }
+      }
+      lastBloatLevel = act.bloat;
     }
     updateInstruments(cache, d.pace_ratio || 0.6, ctxPct);
 
@@ -1171,6 +1218,14 @@
     state.onTop = cfg.on_top !== false;
     document.getElementById('sw-ontop').classList.toggle('on', state.onTop);
     document.getElementById('mini-pin').classList.toggle('active', state.onTop);
+    let savedSound = Boolean(cfg.sound);
+    try {
+      const ls = localStorage.getItem('olli_sound');
+      if (ls !== null) savedSound = ls === '1';
+    } catch (e) {}
+    state.sound = savedSound;
+    const swSound = document.getElementById('sw-sound');
+    if (swSound) swSound.classList.toggle('on', state.sound);
     if (cfg.mini) {
       state.mini = true;
       document.body.classList.add('mini');

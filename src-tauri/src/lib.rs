@@ -20,6 +20,7 @@ struct InitState {
     theme: String,
     on_top: bool,
     mini: bool,
+    sound: bool,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -569,6 +570,7 @@ fn get_init_state() -> InitState {
         theme: "dark".into(),
         on_top: true,
         mini: false,
+        sound: false,
     }
 }
 
@@ -789,6 +791,9 @@ fn get_snapshot() -> Snapshot {
 fn set_theme(_theme: String) {}
 
 #[tauri::command]
+fn set_sound(_enabled: bool) {}
+
+#[tauri::command]
 fn set_on_top(window: WebviewWindow, enabled: bool) {
     let _ = window.set_always_on_top(enabled);
 }
@@ -839,6 +844,7 @@ pub fn run() {
             get_init_state,
             get_snapshot,
             set_theme,
+            set_sound,
             set_on_top,
             set_mode,
             open_url,

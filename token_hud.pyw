@@ -535,7 +535,12 @@ class PulsoAPI:
             "theme": self.state.get("theme", "dark"),
             "on_top": self.state.get("on_top", True),
             "mini": self.state.get("mini", False),
+            "sound": self.state.get("sound", False),
         }
+
+    def set_sound(self, enabled: bool) -> None:
+        self.state["sound"] = bool(enabled)
+        self._save_state()
 
     def get_snapshot(self) -> dict[str, Any] | None:
         with self._lock:
@@ -610,7 +615,7 @@ class PulsoAPI:
 
 
 def _load_state() -> dict[str, Any]:
-    defaults: dict[str, Any] = {"theme": "dark", "on_top": True, "mini": False}
+    defaults: dict[str, Any] = {"theme": "dark", "on_top": True, "mini": False, "sound": False}
     try:
         if STATE_FILE.is_file():
             defaults.update(json.loads(STATE_FILE.read_text(encoding="utf-8")))
