@@ -614,6 +614,32 @@
   .tier-dot { width: 7px; height: 7px; border-radius: 2px; }
   .tier-val { font-family: var(--mono); font-weight: 700; font-size: 11px; }
 
+  .savings-card {
+    background: linear-gradient(135deg, rgba(0, 229, 153, 0.13), rgba(0, 229, 153, 0.03));
+    border: 1px solid rgba(0, 229, 153, 0.42);
+    border-radius: 13px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.22);
+  }
+  .savings-val {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--phosphor);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .savings-sub {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
   /* Accordions */
   details.acc {
     background: var(--surface);
@@ -845,6 +871,23 @@
           <div class="tier-row"><span class="tier-name"><span class="tier-dot" style="background:var(--signal)"></span>Pesado (High / Opus)</span><span class="tier-val" id="t-pesado">0%</span></div>
         </div>
 
+        <div class="sec-header">
+          <span><span class="tag">◉</span> ECONOMIA ESTIMADA</span>
+          <span class="badge ok" id="sav-win-badge">5H</span>
+        </div>
+
+        <div class="savings-card">
+          <div>
+            <div style="font-size:11px;color:var(--text);font-weight:600;">Você já economizou com o Olli</div>
+            <div class="savings-val" id="sav-brl">~R$ 0,00</div>
+            <div class="savings-sub" id="sav-detail">0 tokens poupados via cache</div>
+          </div>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--phosphor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+
         <details class="acc">
           <summary>Configurações</summary>
           <div class="acc-body">
@@ -866,6 +909,23 @@
             </button>
           </div>
         </details>
+
+        <div class="sec-header">
+          <span><span class="tag">◉</span> ECONOMIA ESTIMADA</span>
+          <span class="badge ok" id="sav-win-badge">5H</span>
+        </div>
+
+        <div class="savings-card">
+          <div>
+            <div style="font-size:11px;color:var(--text);font-weight:600;">Você já economizou com o Olli</div>
+            <div class="savings-val" id="sav-brl">~R$ 0,00</div>
+            <div class="savings-sub" id="sav-detail">0 tokens poupados via cache</div>
+          </div>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--phosphor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
 
         <details class="acc">
           <summary>Ajuda · Como usar</summary>
@@ -1182,6 +1242,22 @@
     document.getElementById('t-leve').textContent = Math.round(((tiers.leve || 0) / totalCalls) * 100) + '%';
     document.getElementById('t-medio').textContent = Math.round(((tiers.medio || 0) / totalCalls) * 100) + '%';
     document.getElementById('t-pesado').textContent = Math.round(((tiers.pesado || 0) / totalCalls) * 100) + '%';
+
+    // Estimated savings from cache hits (~$2.70 saved per 1M cached input tokens, ref USD/BRL 5.80)
+    const cachedToks = w.cache_read_tokens || 0;
+    const savedUsd = (cachedToks / 1_000_000) * 2.70;
+    const savedBrl = savedUsd * 5.80;
+    const winLabels = { '5h': '5H', 'today': 'HOJE', '7d': '7D', '30d': '30D' };
+    const savBadge = document.getElementById('sav-win-badge');
+    if (savBadge) savBadge.textContent = winLabels[state.win] || '5H';
+    const savBrl = document.getElementById('sav-brl');
+    if (savBrl) {
+      savBrl.textContent = `~R$ ${savedBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    const savDetail = document.getElementById('sav-detail');
+    if (savDetail) {
+      savDetail.textContent = `~US$ ${savedUsd.toFixed(2)} · ${fmt(cachedToks)} tokens via cache`;
+    }
   }
 
   let refreshing = false;
