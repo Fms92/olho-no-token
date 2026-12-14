@@ -640,7 +640,7 @@
               <span>Sempre no topo</span>
               <div class="switch on" id="sw-ontop" onclick="toggleOnTop()"></div>
             </div>
-            <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 2s, sem telemetria e sem gastar tokens.</div>
+            <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 1s, sem telemetria e sem gastar tokens.</div>
           </div>
         </details>
 
@@ -900,7 +900,7 @@
         if (await refresh()) clearInterval(fastPoll);
       }, 300);
     }
-    setInterval(refresh, 2000);
+    setInterval(refresh, 1000);
   }
 
   window.addEventListener('pywebviewready', boot);

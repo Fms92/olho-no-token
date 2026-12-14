@@ -28,6 +28,76 @@ _USAGE_MARKERS = (
     b'"cachedContentTokenCount"',
 )
 _USER_INPUT_MARKER = b'"USER_INPUT"'
+_RE_ANN_TITLE = re.compile(r'title:"((?:[^"\\]|\\.)*)"')
+_RE_ANN_VIEW = re.compile(r'last_user_view_time:\{seconds:(\d+)(?:\s+nanos:(\d+))?\}')
+
+
+def load_antigravity_annotations(
+    cache: dict[str, tuple[int, dict[str, Any]]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """
+    Reads ~/.gemini/antigravity/annotations/*.pbtxt with mtime_ns caching (<1ms warm).
+    Antigravity updates last_user_view_time whenever the user clicks/views a conversation,
+    allowing instant detection of the currently open conversation even without new messages.
+    """
+    ann_dir = Path.home() / ".gemini" / "antigravity" / "annotations"
+    if not ann_dir.is_dir():
+        return {}
+
+    results: dict[str, dict[str, Any]] = {}
+    live: set[str] = set()
+    try:
+        with os.scandir(ann_dir) as it:
+            for entry in it:
+                if not entry.name.endswith(".pbtxt"):
+                    continue
+                conv_id = entry.name[:-6]
+                live.add(conv_id)
+                try:
+                    mtime_ns = entry.stat(follow_symlinks=False).st_mtime_ns
+                except OSError:
+                    continue
+
+                if cache is not None:
+                    cached = cache.get(conv_id)
+                    if cached and cached[0] == mtime_ns:
+                        results[conv_id] = cached[1]
+                        continue
+
+                try:
+                    raw = Path(entry.path).read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+
+                mt = _RE_ANN_TITLE.search(raw)
+                mv = _RE_ANN_VIEW.search(raw)
+                title = (
+                    mt.group(1).replace('\\"', '"').replace("\\\\", "\\").strip()
+                    if mt
+                    else None
+                )
+                view_ns = (
+                    int(mv.group(1)) * 1_000_000_000 + int(mv.group(2) or 0)
+                    if mv
+                    else 0
+                )
+                info = {
+                    "title": title or None,
+                    "view_ns": view_ns,
+                    "mtime_ns": mtime_ns,
+                }
+                if cache is not None:
+                    cache[conv_id] = (mtime_ns, info)
+                results[conv_id] = info
+    except OSError:
+        return {}
+
+    if cache is not None:
+        for stale in list(cache.keys()):
+            if stale not in live:
+                del cache[stale]
+
+    return results
 
 
 def classify_model(model: str) -> str:
@@ -112,7 +182,8 @@ def parse_conversation_incremental(
     Only lines containing USER_INPUT (until title is found) or usage token markers
     are decoded with json.loads, cutting parse time dramatically.
     """
-    conv_id = path.parent.parent.parent.name[:8] if path.parent.name == "logs" else path.parent.name[:8]
+    full_conv_id = path.parent.parent.parent.name if path.parent.name == "logs" else path.parent.name
+    conv_id = full_conv_id[:8]
 
     try:
         st = path.stat()
@@ -239,6 +310,7 @@ def parse_conversation_incremental(
     return (
         {
             "id": f"ag:{conv_id}",
+            "full_id": full_conv_id,
             "title": title,
             "events": events,
             "peak_context": peak_context,

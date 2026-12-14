@@ -237,6 +237,7 @@ class MultiProviderScanner:
     def __init__(self) -> None:
         # key -> (mtime, size, parsed_conv, parser_state)
         self._cache: dict[str, tuple[float, int, dict[str, Any] | None, dict[str, Any] | None]] = {}
+        self._ann_cache: dict[str, tuple[int, dict[str, Any]]] = {}
         self._dirty = False
         self._last_save = 0.0
         self.loaded_from_disk = self._load_disk_cache()
@@ -261,6 +262,10 @@ class MultiProviderScanner:
                 title = str(item.get("t", ""))
                 found_title = bool(item.get("ft", False))
                 conv_id = str(item.get("id", ""))
+                full_id = str(item.get("fid", ""))
+                if not full_id and conv_id.startswith("ag:"):
+                    p_obj = Path(key)
+                    full_id = p_obj.parent.parent.parent.name if p_obj.parent.name == "logs" else p_obj.parent.name
                 peak_ctx = int(item.get("pk", 0))
                 compact_evs = item.get("e") or []
                 events = [
@@ -279,6 +284,7 @@ class MultiProviderScanner:
                 parsed = (
                     {
                         "id": conv_id,
+                        "full_id": full_id,
                         "title": title,
                         "events": events,
                         "peak_context": peak_ctx,
@@ -333,6 +339,7 @@ class MultiProviderScanner:
                     "s": size,
                     "o": int((pstate or {}).get("offset", size)),
                     "id": (parsed or {}).get("id", ""),
+                    "fid": (parsed or {}).get("full_id", ""),
                     "t": (parsed or {}).get("title") or (pstate or {}).get("title") or "",
                     "ft": bool((pstate or {}).get("found_title", True)),
                     "pk": int((parsed or {}).get("peak_context", 0)),
@@ -365,23 +372,65 @@ class MultiProviderScanner:
         combined.sort(key=lambda item: item[1], reverse=True)
         return combined
 
+    @staticmethod
+    def _ag_conv_id(path: Path) -> str:
+        return path.parent.parent.parent.name if path.parent.name == "logs" else path.parent.name
+
     def scan(self, max_files: int | None = None) -> dict[str, Any]:
         now = datetime.now(analyzer.LOCAL_TZ)
         cutoff = time.time() - self.MAX_AGE_DAYS * 86400
         all_discovered = self._discover_files()
 
-        # Only process conversations within the 31-day window (always keeping at least the newest one)
+        annotations = (
+            analyzer.load_antigravity_annotations(self._ann_cache)
+            if hasattr(analyzer, "load_antigravity_annotations")
+            else {}
+        )
+
+        # Map discovered Antigravity transcripts by full UUID so we can locate the focused one even if >31d old
+        ag_item_by_id: dict[str, tuple[Path, float, int, str]] = {}
+        for item in all_discovered:
+            if item[3] == "antigravity":
+                ag_item_by_id[self._ag_conv_id(item[0])] = item
+
+        focused_ag_id: str | None = None
+        focused_view_sec = -1.0
+        focused_rank: tuple[int, int] = (-1, -1)
+        for cid, info in annotations.items():
+            if cid not in ag_item_by_id:
+                continue
+            rank = (int(info.get("view_ns", 0)), int(info.get("mtime_ns", 0)))
+            if rank > focused_rank:
+                focused_rank = rank
+                focused_ag_id = cid
+                focused_view_sec = (
+                    info["view_ns"] / 1_000_000_000
+                    if info.get("view_ns")
+                    else info.get("mtime_ns", 0) / 1_000_000_000
+                )
+
+        # Only process conversations within the 31-day window (always keeping newest + currently viewed)
         recent_files = [item for item in all_discovered if item[1] >= cutoff]
         if not recent_files and all_discovered:
             recent_files = all_discovered[:1]
 
-        target_files = recent_files[:max_files] if max_files else recent_files
+        target_files = recent_files[:max_files] if max_files else list(recent_files)
+        if focused_ag_id and focused_ag_id in ag_item_by_id:
+            focused_item = ag_item_by_id[focused_ag_id]
+            focused_key = str(focused_item[0])
+            if all(str(it[0]) != focused_key for it in target_files):
+                target_files.insert(0, focused_item)
+
         has_incremental = hasattr(analyzer, "parse_conversation_incremental")
 
         live_keys: set[str] = set()
         conversations: list[dict[str, Any]] = []
         latest_conv: dict[str, Any] | None = None
         latest_mtime = -1.0
+        focused_conv: dict[str, Any] | None = None
+        focused_conv_mtime = -1.0
+        external_newer_conv: dict[str, Any] | None = None
+        external_newer_mtime = -1.0
 
         for f, mtime, size, kind in target_files:
             key = str(f)
@@ -403,10 +452,26 @@ class MultiProviderScanner:
                 self._dirty = True
 
             if parsed:
+                cid = self._ag_conv_id(f) if kind == "antigravity" else ""
+                if kind == "antigravity" and cid in annotations and annotations[cid].get("title"):
+                    parsed["title"] = annotations[cid]["title"]
+
                 conversations.append(parsed)
+
                 if mtime > latest_mtime:
                     latest_mtime = mtime
                     latest_conv = parsed
+
+                if kind == "antigravity" and cid == focused_ag_id:
+                    focused_conv = parsed
+                    focused_conv_mtime = mtime
+                elif focused_view_sec > 0 and mtime > focused_view_sec + 1.0:
+                    # Only override focused Antigravity tab if Claude Code received a newer event
+                    # OR a brand-new Antigravity conversation without an annotation yet just wrote events
+                    if kind == "claude" or (kind == "antigravity" and cid not in annotations):
+                        if mtime > external_newer_mtime:
+                            external_newer_mtime = mtime
+                            external_newer_conv = parsed
 
         if max_files is None:
             for stale in list(self._cache.keys()):
@@ -431,22 +496,29 @@ class MultiProviderScanner:
         avg_7d_day = w_7d["pace_tokens_per_active_day"]
         pace_ratio = round(w_today["total_tokens"] / avg_7d_day, 2) if avg_7d_day > 0 else None
 
+        active_conv = external_newer_conv or focused_conv or latest_conv
+        active_mtime = (
+            external_newer_mtime if external_newer_conv
+            else focused_conv_mtime if focused_conv
+            else latest_mtime
+        )
+
         active_info = None
-        if latest_conv and latest_conv["events"]:
-            last_ev = latest_conv["events"][-1]
+        if active_conv and active_conv["events"]:
+            last_ev = active_conv["events"][-1]
             cur_ctx = last_ev["context"]
             active_info = {
-                "title": latest_conv["title"],
+                "title": active_conv["title"],
                 "model": last_ev["model"],
                 "tier": last_ev["tier"],
                 "context": cur_ctx,
-                "peak_context": latest_conv["peak_context"],
+                "peak_context": active_conv["peak_context"],
                 "bloat": (
                     "critico" if cur_ctx >= 150_000
                     else "atencao" if cur_ctx >= 80_000
                     else "ok"
                 ),
-                "updated_ago_s": max(0, int(time.time() - latest_mtime)),
+                "updated_ago_s": max(0, int(time.time() - active_mtime)),
             }
 
         alerts: list[tuple[str, str]] = []
@@ -508,7 +580,7 @@ class PulsoAPI:
                     self._latest_snapshot = snap
             except Exception:
                 pass
-            self._stop_event.wait(2.0)
+            self._stop_event.wait(1.0)
 
     def _load_pix_config(self) -> dict[str, str]:
         defaults = {
