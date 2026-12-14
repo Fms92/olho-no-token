@@ -539,6 +539,82 @@
     color: var(--muted);
   }
   .kpi-tooltip-impact b { color: var(--text); font-weight: 700; }
+
+  /* Olli Smart Tip Card (with copyable prompt/command) */
+  .tip-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--phosphor);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .tip-badge {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--phosphor);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .tip-next {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .tip-next:hover { border-color: var(--phosphor); color: var(--text); }
+  .tip-text {
+    font-size: 11px;
+    line-height: 1.38;
+    color: var(--text);
+  }
+  .tip-copy-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--phosphor);
+    background: rgba(0, 229, 153, 0.08);
+    border: 1px dashed rgba(0, 229, 153, 0.38);
+    border-radius: 7px;
+    padding: 5px 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .tip-copy-btn:hover {
+    background: rgba(0, 229, 153, 0.15);
+    border-color: var(--phosphor);
+  }
+  .tip-copy-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+  .tip-copy-tag {
+    font-size: 9px;
+    opacity: 0.85;
+    flex-shrink: 0;
+  }
   .kpi::before, .kpi::after {
     content: "";
     position: absolute;
@@ -891,6 +967,18 @@
 
         <div id="alert-area"></div>
 
+        <div class="tip-card" id="olli-tip-card">
+          <div class="tip-head">
+            <span class="tip-badge" id="tip-badge">Dica do Olli</span>
+            <button class="tip-next" onclick="nextOlliTip()" title="Ver próxima dica">Próxima ›</button>
+          </div>
+          <div class="tip-text" id="tip-text">Agrupe perguntas pequenas em 1 mensagem para pagar o contexto uma única vez.</div>
+          <button class="tip-copy-btn" id="tip-copy-btn" onclick="copyOlliTip()">
+            <span class="tip-copy-text" id="tip-copy-text">/compact</span>
+            <span class="tip-copy-tag">Copiar</span>
+          </button>
+        </div>
+
         <div class="sec-header">
           <span><span class="tag">◉</span> CONTEXTO ATUAL</span>
           <span id="ctx-model-badge" class="badge">–</span>
@@ -1000,6 +1088,98 @@
   let lastData = null;
   let lastBloatLevel = null;
   let eyeClicks = 0;
+  let tipIndex = 0;
+  let currentTipCopy = '/compact';
+
+  const GENERAL_TIPS = [
+    {
+      badge: 'Dica do Olli · Saída',
+      text: 'Tokens de saída custam 3× a 5× mais que entrada. Peça respostas enxutas sem repetir código.',
+      copy: 'Seja direto e mostre apenas o trecho alterado, sem repetir o código inteiro.'
+    },
+    {
+      badge: 'Dica do Olli · Contexto',
+      text: 'Agrupar 3 ajustes em 1 única mensagem paga o histórico de contexto 1 vez em vez de 3.',
+      copy: 'Faça estes ajustes juntos em uma única resposta:'
+    },
+    {
+      badge: 'Dica do Olli · Compactar',
+      text: 'Antes de colar um arquivo ou erro grande, compacte a conversa para manter o cache alto.',
+      copy: '/compact'
+    },
+    {
+      badge: 'Dica do Olli · Chat Novo',
+      text: 'Mudou de assunto? Abrir um chat novo zera o contexto e deixa a IA mais rápida e precisa.',
+      copy: '/new'
+    }
+  ];
+
+  function copyOlliTip() {
+    if (!currentTipCopy) return;
+    navigator.clipboard.writeText(currentTipCopy).then(() => {
+      showToast('Copiado: ' + (currentTipCopy.length > 26 ? currentTipCopy.slice(0, 26) + '…' : currentTipCopy));
+    });
+  }
+
+  function nextOlliTip() {
+    tipIndex = (tipIndex + 1) % GENERAL_TIPS.length;
+    if (lastData) {
+      const w = (lastData.windows || {})[state.win] || {};
+      updateOlliTip(lastData, w, true);
+    }
+  }
+
+  function updateOlliTip(d, w, forceGeneral) {
+    const badgeEl = document.getElementById('tip-badge');
+    const textEl = document.getElementById('tip-text');
+    const copyEl = document.getElementById('tip-copy-text');
+    if (!badgeEl || !textEl || !copyEl) return;
+
+    const act = d.active;
+    const tiers = w.tiers || {};
+    const totalCalls = Math.max(1, (tiers.leve || 0) + (tiers.medio || 0) + (tiers.pesado || 0));
+    const heavyPct = ((tiers.pesado || 0) / totalCalls) * 100;
+    const cachePct = w.cache_hit_pct || 0;
+    const paceRatio = d.pace_ratio || 0;
+
+    let tip = null;
+    if (!forceGeneral) {
+      if (act && (act.context || 0) >= 150000) {
+        tip = {
+          badge: 'Ação recomendada',
+          text: 'Contexto acima de 150k tokens. Compacte agora para evitar lentidão e gasto alto.',
+          copy: '/compact'
+        };
+      } else if (paceRatio >= 2.0) {
+        tip = {
+          badge: 'Ritmo acelerado',
+          text: 'Seu ritmo está ' + paceRatio.toFixed(1) + '× acima da média. Peça respostas mais diretas.',
+          copy: 'Responda de forma direta, sem repetir código que não mudou.'
+        };
+      } else if ((w.calls || 0) >= 5 && cachePct < 60) {
+        tip = {
+          badge: 'Cache baixo',
+          text: 'Cache Hit em ' + Math.round(cachePct) + '%. Evite trocar de modelo no meio do chat e compacte.',
+          copy: '/compact'
+        };
+      } else if (heavyPct >= 45 && totalCalls >= 5) {
+        tip = {
+          badge: 'Economia de cota',
+          text: Math.round(heavyPct) + '% das chamadas em modelo Pesado. Use Leve/Médio para ajustes simples.',
+          copy: 'Resuma apenas os próximos passos em 3 tópicos.'
+        };
+      }
+    }
+
+    if (!tip) {
+      tip = GENERAL_TIPS[tipIndex % GENERAL_TIPS.length];
+    }
+
+    badgeEl.textContent = tip.badge;
+    textEl.textContent = tip.text;
+    copyEl.textContent = tip.copy;
+    currentTipCopy = tip.copy;
+  }
 
   // KPI hover tooltips (positioned cleanly below the KPI grid, never clipped)
   (function initKpiTooltips() {
@@ -1333,6 +1513,7 @@
       }
     }
     const savedUsd = (cachedToks / 1_000_000) * weightedRate;
+    updateOlliTip(d, w, false);
     const savedBrl = savedUsd * 5.80;
     const winLabels = { '5h': '5H', 'today': 'HOJE', '7d': '7D', '30d': '30D' };
     const savBadge = document.getElementById('sav-win-badge');
