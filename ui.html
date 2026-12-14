@@ -759,6 +759,26 @@
   function openLogs() { bridge.call('open_logs'); }
   function closeApp() { bridge.call('close_app'); }
 
+  function formatModelName(m) {
+    if (!m) return '–';
+    const s = m.toLowerCase();
+    if (s.includes('neon') && s.includes('high')) return 'Gemini 4 Neon (High)';
+    if (s.includes('neon') && s.includes('low')) return 'Gemini 4 Neon (Low)';
+    if (s.includes('neon')) return 'Gemini 4 Neon';
+    if (s.includes('hydrogen') && s.includes('high')) return 'Gemini 4 Hydrogen (High)';
+    if (s.includes('hydrogen') && s.includes('medium')) return 'Gemini 4 Hydrogen (Medium)';
+    if (s.includes('hydrogen') && s.includes('low')) return 'Gemini 4 Hydrogen (Low)';
+    if (s.includes('hydrogen')) return 'Gemini 4 Hydrogen';
+    if (s.includes('carbon')) return 'Gemini 4 Carbon';
+    if (s.includes('opus')) return 'Claude Opus';
+    if (s.includes('sonnet')) return 'Claude Sonnet';
+    if (s.includes('haiku')) return 'Claude Haiku';
+    return m
+      .replace(/-tiered/gi, '')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\b\w/g, c => c.toUpperCase());
+  }
+
   function renderData(d) {
     lastData = d;
     const w = d.windows[state.win] || d.windows['today'];
@@ -782,7 +802,7 @@
       document.getElementById('ctx-title').textContent = act.title || 'Conversa ativa';
       document.getElementById('ctx-num').textContent = `${fmt(act.context)} / 200k`;
       const mb = document.getElementById('ctx-model-badge');
-      mb.textContent = act.model || '–';
+      mb.textContent = formatModelName(act.model);
       mb.className = 'badge ' + (act.tier === 'pesado' ? 'err' : act.tier === 'medio' ? 'warn' : 'ok');
       document.getElementById('ctx-status').textContent =
         act.bloat === 'critico' ? 'CRIME DE CONTEXTO — RODE /COMPACT' :
