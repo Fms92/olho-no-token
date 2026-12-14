@@ -11,6 +11,7 @@ Features:
 
 from __future__ import annotations
 
+import ctypes
 import faulthandler
 import importlib.util
 import json
@@ -629,6 +630,24 @@ def _start_local_server(api: PulsoAPI) -> tuple[ThreadingHTTPServer, int]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
             return
+
+        def do_POST(self) -> None:
+            path = self.path.split("?", 1)[0]
+            if path == "/api/drag":
+                if sys.platform == "win32":
+                    try:
+                        hwnd = ctypes.windll.user32.FindWindowW(None, "Olho No Token")
+                        if hwnd:
+                            # WM_SYSCOMMAND (0x0112) + SC_MOVE|HTCAPTION (0xF012)
+                            # Posted asynchronously so WebView2/WinForms never deadlocks.
+                            ctypes.windll.user32.PostMessageW(hwnd, 0x0112, 0xF012, 0)
+                    except Exception:
+                        pass
+                self.send_response(204)
+                self.end_headers()
+            else:
+                self.send_response(404)
+                self.end_headers()
 
         def do_GET(self) -> None:
             path = self.path.split("?", 1)[0]
