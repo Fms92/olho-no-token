@@ -566,7 +566,7 @@ class PulsoAPI:
             def _apply() -> None:
                 try:
                     if self.window:
-                        self.window.resize(320, 50) if val else self.window.resize(390, 650)
+                        self.window.resize(356, 54) if val else self.window.resize(390, 650)
                 except Exception:
                     pass
             threading.Timer(0.05, _apply).start()
@@ -632,15 +632,29 @@ def _start_local_server(api: PulsoAPI) -> tuple[ThreadingHTTPServer, int]:
             return
 
         def do_POST(self) -> None:
-            path = self.path.split("?", 1)[0]
-            if path == "/api/drag":
+            parsed_url = urllib.parse.urlsplit(self.path)
+            if parsed_url.path == "/api/move":
                 if sys.platform == "win32":
                     try:
-                        hwnd = ctypes.windll.user32.FindWindowW(None, "Olho No Token")
-                        if hwnd:
-                            # WM_SYSCOMMAND (0x0112) + SC_MOVE|HTCAPTION (0xF012)
-                            # Posted asynchronously so WebView2/WinForms never deadlocks.
-                            ctypes.windll.user32.PostMessageW(hwnd, 0x0112, 0xF012, 0)
+                        qs = urllib.parse.parse_qs(parsed_url.query)
+                        dx = int(round(float(qs.get("dx", ["0"])[0])))
+                        dy = int(round(float(qs.get("dy", ["0"])[0])))
+                        if dx != 0 or dy != 0:
+                            hwnd = ctypes.windll.user32.FindWindowW(None, "Olho No Token")
+                            if hwnd:
+                                class RECT(ctypes.Structure):
+                                    _fields_ = [
+                                        ("left", ctypes.c_long),
+                                        ("top", ctypes.c_long),
+                                        ("right", ctypes.c_long),
+                                        ("bottom", ctypes.c_long),
+                                    ]
+                                rect = RECT()
+                                if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                                    # SWP_NOSIZE (0x0001) | SWP_NOZORDER (0x0004) | SWP_NOACTIVATE (0x0010)
+                                    ctypes.windll.user32.SetWindowPos(
+                                        hwnd, 0, rect.left + dx, rect.top + dy, 0, 0, 0x0015
+                                    )
                     except Exception:
                         pass
                 self.send_response(204)
@@ -682,7 +696,7 @@ def main() -> None:
     api = PulsoAPI(state)
     server, port = _start_local_server(api)
     is_mini = bool(state.get("mini", False))
-    width, height = (320, 50) if is_mini else (390, 650)
+    width, height = (356, 54) if is_mini else (390, 650)
 
     win = webview.create_window(
         title="Olho No Token",

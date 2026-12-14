@@ -86,16 +86,46 @@
   }
 
   .mini-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
     font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .mini-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 11.5px;
+    font-weight: 800;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .mini-ctx.ok { color: var(--phosphor); }
+  .mini-ctx.warn { color: var(--warn); }
+  .mini-ctx.err { color: var(--signal); }
+  .mini-model {
+    font-size: 9.5px;
     font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+  }
+  .mini-sub {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--muted);
+    line-height: 1.1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-variant-numeric: tabular-nums;
   }
+  .mini-sub.err { color: var(--signal); font-weight: 700; }
   .mini-sep { color: var(--muted); margin: 0 3px; font-weight: 400; }
-  .mini-actions { display: flex; align-items: center; gap: 4px; }
+  .mini-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 
   /* ---------- EXPANDED MODE ---------- */
   #expanded-view {
@@ -449,10 +479,10 @@
   <!-- MINI PILL VIEW -->
   <div id="mini-view">
     <div class="mini-left drag-handle">
-      <svg id="mini-eye" class="eye-logo" style="width:20px;height:20px;" viewBox="0 0 32 32" fill="none">
-        <path d="M2 16C5.5 9.5 10.3 6.5 16 6.5C21.7 6.5 26.5 9.5 30 16C26.5 22.5 21.7 25.5 16 25.5C10.3 25.5 5.5 22.5 2 16Z" stroke="currentColor" stroke-width="2"/>
-        <circle class="iris" cx="16" cy="16" r="5"/>
-        <circle cx="16" cy="16" r="2" fill="#0E1110"/>
+      <svg id="mini-eye" class="eye-logo" style="width:26px;height:26px;" viewBox="0 0 32 32" fill="none">
+        <path d="M2 16C5.5 9.5 10.3 6.5 16 6.5C21.7 6.5 26.5 9.5 30 16C26.5 22.5 21.7 25.5 16 25.5C10.3 25.5 5.5 22.5 2 16Z" stroke="currentColor" stroke-width="2.1"/>
+        <circle class="iris" cx="16" cy="16" r="5.5"/>
+        <circle cx="16" cy="16" r="2.2" fill="#0E1110"/>
       </svg>
       <div class="mini-metrics" id="mini-metrics">Vigilância ativa...</div>
     </div>
@@ -767,9 +797,28 @@
 
     const w5 = d.windows['5h'] || w;
     const eff5 = (w5.input_tokens || 0) + (w5.output_tokens || 0);
-    const shortModel = act ? (act.model || '').replace('Gemini 4 ', '').replace('Claude ', '') : '–';
+    const cache5 = (w5.cache_hit_pct ?? 0).toFixed(0);
+    function shortModelName(m) {
+      if (!m) return '–';
+      const s = m.toLowerCase();
+      if (s.includes('neon') && s.includes('high')) return 'Neon H';
+      if (s.includes('neon') && s.includes('low')) return 'Neon L';
+      if (s.includes('neon')) return 'Neon';
+      if (s.includes('hydrogen')) return 'Hyd M';
+      if (s.includes('carbon')) return 'Carbon';
+      if (s.includes('opus')) return 'Opus';
+      if (s.includes('sonnet')) return 'Sonnet';
+      if (s.includes('haiku')) return 'Haiku';
+      return m.replace(/^gemini-?\d*-?/i, '').slice(0, 10);
+    }
+    const shortModel = act ? shortModelName(act.model) : '–';
+    const ctxCls = act ? (act.bloat === 'critico' ? 'err' : act.bloat === 'atencao' ? 'warn' : 'ok') : 'ok';
+    const ctxLabel = act ? `CTX ${fmt(act.context)}` : 'CTX 0';
+    const subHtml = (act && act.bloat === 'critico')
+      ? `<div class="mini-sub err">RODE /COMPACT · 5h ${fmt(eff5)} · ${cache5}%</div>`
+      : `<div class="mini-sub">5h ${fmt(eff5)} · Cache ${cache5}%</div>`;
     document.getElementById('mini-metrics').innerHTML =
-      `${fmt(eff5)}<span class="mini-sep">·</span>${(w5.cache_hit_pct ?? 0).toFixed(0)}%<span class="mini-sep">·</span>${shortModel}`;
+      `<div class="mini-top"><span class="mini-ctx ${ctxCls}">${ctxLabel}</span><span class="mini-model">${shortModel}</span></div>${subHtml}`;
 
     const alertArea = document.getElementById('alert-area');
     if (d.alerts && d.alerts.length) {
@@ -828,18 +877,60 @@
     pollLoop();
   }
 
-  // Safe native window dragging (avoids pywebview-drag-region WinForms deadlock)
-  document.querySelectorAll('.drag-handle').forEach(el => {
-    el.style.cursor = 'grab';
-    el.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || e.target.closest('button')) return;
-      if (bridge.isTauri() && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
-        window.__TAURI__.window.getCurrentWindow().startDragging();
-      } else if (window.location.protocol === 'http:') {
-        fetch('/api/drag', { method: 'POST' }).catch(() => {});
+  // Safe native window dragging (SetWindowPos via localhost HTTP — zero WinForms deadlock)
+  (function initDrag() {
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+    let pendingDx = 0, pendingDy = 0;
+    let rafId = null;
+
+    function flushMove() {
+      rafId = null;
+      if (pendingDx === 0 && pendingDy === 0) return;
+      const dx = pendingDx, dy = pendingDy;
+      pendingDx = 0; pendingDy = 0;
+      fetch(`/api/move?dx=${dx}&dy=${dy}`, { method: 'POST', keepalive: true }).catch(() => {});
+    }
+
+    document.querySelectorAll('.drag-handle').forEach(el => {
+      el.style.cursor = 'grab';
+      el.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        if (bridge.isTauri() && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
+          window.__TAURI__.window.getCurrentWindow().startDragging();
+          return;
+        }
+        if (window.location.protocol !== 'http:') return;
+        dragging = true;
+        lastX = e.screenX;
+        lastY = e.screenY;
+        el.style.cursor = 'grabbing';
+        e.preventDefault();
+      });
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const dpr = window.devicePixelRatio || 1;
+      const dx = Math.round((e.screenX - lastX) * dpr);
+      const dy = Math.round((e.screenY - lastY) * dpr);
+      if (dx !== 0 || dy !== 0) {
+        lastX = e.screenX;
+        lastY = e.screenY;
+        pendingDx += dx;
+        pendingDy += dy;
+        if (!rafId) rafId = requestAnimationFrame(flushMove);
       }
     });
-  });
+
+    function stopDrag() {
+      if (!dragging) return;
+      dragging = false;
+      document.querySelectorAll('.drag-handle').forEach(el => { el.style.cursor = 'grab'; });
+    }
+    window.addEventListener('mouseup', stopDrag);
+    window.addEventListener('blur', stopDrag);
+  })();
 
   window.addEventListener('pywebviewready', boot);
   window.addEventListener('DOMContentLoaded', () => {
