@@ -878,9 +878,9 @@
 
         <div class="savings-card">
           <div>
-            <div style="font-size:11px;color:var(--text);font-weight:600;">Você já economizou com o Olli</div>
-            <div class="savings-val" id="sav-brl">~R$ 0,00</div>
-            <div class="savings-sub" id="sav-detail">0 tokens poupados via cache</div>
+            <div style="font-size:11px;color:var(--text);font-weight:600;">Economia via cache (equiv. API)</div>
+            <div class="savings-val" id="sav-brl">~US$ 0.00</div>
+            <div class="savings-sub" id="sav-detail">0 tokens poupados · base por modelo</div>
           </div>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--phosphor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -909,23 +909,6 @@
             </button>
           </div>
         </details>
-
-        <div class="sec-header">
-          <span><span class="tag">◉</span> ECONOMIA ESTIMADA</span>
-          <span class="badge ok" id="sav-win-badge">5H</span>
-        </div>
-
-        <div class="savings-card">
-          <div>
-            <div style="font-size:11px;color:var(--text);font-weight:600;">Você já economizou com o Olli</div>
-            <div class="savings-val" id="sav-brl">~R$ 0,00</div>
-            <div class="savings-sub" id="sav-detail">0 tokens poupados via cache</div>
-          </div>
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--phosphor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-        </div>
 
         <details class="acc">
           <summary>Ajuda · Como usar</summary>
@@ -1243,20 +1226,43 @@
     document.getElementById('t-medio').textContent = Math.round(((tiers.medio || 0) / totalCalls) * 100) + '%';
     document.getElementById('t-pesado').textContent = Math.round(((tiers.pesado || 0) / totalCalls) * 100) + '%';
 
-    // Estimated savings from cache hits (~$2.70 saved per 1M cached input tokens, ref USD/BRL 5.80)
+    // Per-model API-equivalent cache savings (LiteLLM / ccusage methodology):
+    // Cache read saves ~75% (Gemini) to ~90% (Claude) vs full input price, weighted by model tier.
+    const RATE_SAVED_PER_M = { leve: 0.25, medio: 2.25, pesado: 4.50 };
     const cachedToks = w.cache_read_tokens || 0;
-    const savedUsd = (cachedToks / 1_000_000) * 2.70;
+    const byModel = w.by_model || [];
+    let weightedRate = 1.20;
+    if (byModel.length > 0) {
+      let totToks = 0, weightedSum = 0;
+      for (const m of byModel) {
+        const t = m.tokens || 0;
+        const rate = RATE_SAVED_PER_M[m.tier] ?? 1.20;
+        totToks += t;
+        weightedSum += t * rate;
+      }
+      if (totToks > 0) weightedRate = weightedSum / totToks;
+    } else {
+      const sumCalls = (tiers.leve || 0) + (tiers.medio || 0) + (tiers.pesado || 0);
+      if (sumCalls > 0) {
+        weightedRate = (
+          (tiers.leve || 0) * RATE_SAVED_PER_M.leve +
+          (tiers.medio || 0) * RATE_SAVED_PER_M.medio +
+          (tiers.pesado || 0) * RATE_SAVED_PER_M.pesado
+        ) / sumCalls;
+      }
+    }
+    const savedUsd = (cachedToks / 1_000_000) * weightedRate;
     const savedBrl = savedUsd * 5.80;
     const winLabels = { '5h': '5H', 'today': 'HOJE', '7d': '7D', '30d': '30D' };
     const savBadge = document.getElementById('sav-win-badge');
     if (savBadge) savBadge.textContent = winLabels[state.win] || '5H';
     const savBrl = document.getElementById('sav-brl');
     if (savBrl) {
-      savBrl.textContent = `~R$ ${savedBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      savBrl.textContent = `~US$ ${savedUsd.toFixed(2)} (R$ ${savedBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
     }
     const savDetail = document.getElementById('sav-detail');
     if (savDetail) {
-      savDetail.textContent = `~US$ ${savedUsd.toFixed(2)} · ${fmt(cachedToks)} tokens via cache`;
+      savDetail.textContent = `${fmt(cachedToks)} tokens via cache · ~US$ ${weightedRate.toFixed(2)}/1M`;
     }
   }
 
