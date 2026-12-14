@@ -1102,7 +1102,15 @@
     } else if ((w.calls || 0) >= 5 && cachePct < 60) {
       tip = { key: 'cache60', text: 'Cache ' + Math.round(cachePct) + '% · mantenha o modelo', label: 'Copiar /compact', copy: '/compact' };
     } else if (heavyPct >= 45 && totalCalls >= 5) {
-      tip = { key: 'heavy45', text: Math.round(heavyPct) + '% em modelo Pesado', label: 'Copiar resumo', copy: 'Resuma apenas os próximos passos em 3 tópicos.' };
+      const pool = ((d.windows && (d.windows['30d'] || d.windows['7d'])) || w).by_model || [];
+      const light = pool.find((m) => m.tier === 'leve') || pool.find((m) => m.tier === 'medio');
+      const suggested = light ? formatModelName(light.model) : 'Gemini 4 Neon (Low)';
+      tip = {
+        key: 'heavy45',
+        text: Math.round(heavyPct) + '% em Pesado · tente ' + suggested,
+        label: 'Copiar resumo',
+        copy: 'Resuma apenas os próximos passos em 3 tópicos.'
+      };
     }
 
     if (!tip || tip.key === tipDismissedKey) {
