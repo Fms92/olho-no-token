@@ -679,6 +679,19 @@ def _start_local_server(api: PulsoAPI) -> tuple[ThreadingHTTPServer, int]:
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
+            elif path.startswith("/assets/"):
+                fname = os.path.basename(path)
+                asset_path = APP_DIR / "assets" / fname
+                if asset_path.is_file():
+                    ctype = "image/jpeg" if fname.endswith(".jpg") else "image/png"
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Cache-Control", "public, max-age=3600")
+                    self.end_headers()
+                    self.wfile.write(asset_path.read_bytes())
+                else:
+                    self.send_response(404)
+                    self.end_headers()
             else:
                 self.send_response(404)
                 self.end_headers()

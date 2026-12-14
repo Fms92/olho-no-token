@@ -167,52 +167,82 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
     z-index: 1;
-    margin-top: 2px;
+    position: relative;
   }
 
-  /* Cartoon animated eye */
-  .cartoon-eye {
-    width: 74px;
-    height: 52px;
-    overflow: visible;
-    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
-    transition: transform 0.2s ease;
+  /* Pokopia 3D Clay Guardian Sprite inside circular gauge */
+  .mascot-stage {
+    width: 108px;
+    height: 108px;
+    border-radius: 50%;
+    overflow: hidden;
+    position: relative;
+    background: #141918;
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
+    cursor: pointer;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .cartoon-eye .ce-pupil-group {
-    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  .mascot-stage img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    user-select: none;
+    pointer-events: none;
+    transform-origin: 50% 60%;
+    animation: mascotFloat 3.2s ease-in-out infinite;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .cartoon-eye .ce-iris {
-    fill: var(--phosphor);
-    transition: fill 0.3s ease;
+  .mascot-stage.err img {
+    animation: mascotWobble 1.6s ease-in-out infinite;
   }
-  .cartoon-eye.warn .ce-iris { fill: var(--warn); }
-  .cartoon-eye.err .ce-iris { fill: var(--signal); }
+  .mascot-stage.blinking img {
+    animation: mascotSquish 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .mascot-stage.happy-hop img {
+    animation: mascotHop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
 
-  .cartoon-eye .ce-lid-top {
-    transform-origin: 50px 10px;
-    transform: scaleY(0);
-    transition: transform 0.14s ease-in-out;
+  @keyframes mascotFloat {
+    0%, 100% { transform: translateY(0px) scale(1.04, 1.04); }
+    50% { transform: translateY(-3px) scale(1.025, 1.06); }
   }
-  .cartoon-eye.warn .ce-lid-top { transform: scaleY(0.24); }
-  .cartoon-eye.blinking .ce-lid-top { transform: scaleY(1.05); }
-
-  .cartoon-eye.err {
-    animation: eyeAlert 1.4s ease-in-out infinite;
+  @keyframes mascotSquish {
+    0% { transform: scale(1.04, 1.04); }
+    45% { transform: scale(1.10, 0.95) translateY(2px); }
+    100% { transform: scale(1.04, 1.04); }
   }
-  @keyframes eyeAlert {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.05); }
+  @keyframes mascotHop {
+    0% { transform: translateY(0) scale(1.04, 1.04); }
+    30% { transform: translateY(-8px) scale(0.98, 1.12); }
+    65% { transform: translateY(2px) scale(1.10, 0.96); }
+    100% { transform: translateY(0) scale(1.04, 1.04); }
+  }
+  @keyframes mascotWobble {
+    0%, 100% { transform: translateY(0) rotate(0deg) scale(1.04); }
+    25% { transform: translateY(-2px) rotate(-2.5deg) scale(1.05); }
+    75% { transform: translateY(-2px) rotate(2.5deg) scale(1.05); }
   }
 
   .mini-ctx-big {
+    position: absolute;
+    bottom: -7px;
+    left: 50%;
+    transform: translateX(-50%);
     font-family: var(--mono);
-    font-size: 15px;
+    font-size: 12px;
     font-weight: 800;
-    line-height: 1.05;
+    line-height: 1;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: var(--bg);
+    border: 1.5px solid var(--border-strong);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
     font-variant-numeric: tabular-nums;
     color: var(--text);
+    white-space: nowrap;
+    z-index: 3;
   }
   .mini-ctx-big.ok { color: var(--phosphor); }
   .mini-ctx-big.warn { color: var(--warn); }
@@ -642,32 +672,10 @@
           <circle id="mini-ring-fill" class="mini-ring-fill" cx="66" cy="66" r="56"/>
         </svg>
         <div class="mini-ring-inner">
-          <svg id="mini-eye" class="cartoon-eye" viewBox="0 0 100 70" fill="none">
-            <defs>
-              <clipPath id="ce-clip">
-                <path d="M8 35 C22 11, 78 11, 92 35 C78 59, 22 59, 8 35 Z"/>
-              </clipPath>
-            </defs>
-            <!-- Sclera (friendly bright cartoon eye) -->
-            <path d="M8 35 C22 11, 78 11, 92 35 C78 59, 22 59, 8 35 Z" fill="#F8FAF8" stroke="#111114" stroke-width="4.5" stroke-linejoin="round"/>
-            <g clip-path="url(#ce-clip)">
-              <!-- Moving iris + pupil + cartoon catchlights -->
-              <g id="ce-pupil-group" class="ce-pupil-group">
-                <circle class="ce-iris" cx="50" cy="35" r="17.5" stroke="#111114" stroke-width="2.5"/>
-                <circle cx="50" cy="35" r="9.5" fill="#111114"/>
-                <circle cx="44.5" cy="29" r="4.2" fill="#FFFFFF"/>
-                <circle cx="55.5" cy="40" r="2" fill="#FFFFFF" opacity="0.85"/>
-              </g>
-              <!-- Soft inner top shadow -->
-              <path d="M6 25 Q50 10 94 25 L94 8 L6 8 Z" fill="rgba(17,17,20,0.10)"/>
-              <!-- Animated blinking eyelid -->
-              <rect class="ce-lid-top" x="4" y="8" width="92" height="56" rx="14" fill="#1B2220" stroke="#111114" stroke-width="3"/>
-            </g>
-            <!-- Crisp cartoon outline on top -->
-            <path d="M8 35 C22 11, 78 11, 92 35 C78 59, 22 59, 8 35 Z" stroke="#111114" stroke-width="4.2" stroke-linejoin="round"/>
-          </svg>
+          <div id="mini-eye" class="mascot-stage" title="Olho No Token — clique para interagir">
+            <img id="mascot-img" src="assets/mascot_ok.jpg" alt="Olho No Token Mascot" draggable="false"/>
+          </div>
           <div id="mini-ctx-big" class="mini-ctx-big ok">0</div>
-          <div id="mini-ctx-cap" class="mini-ctx-cap">DE 200K</div>
         </div>
       </div>
     </div>
@@ -1003,7 +1011,19 @@
     const miniEye = document.getElementById('mini-eye');
     if (miniEye) {
       const wasBlinking = miniEye.classList.contains('blinking');
-      miniEye.setAttribute('class', 'cartoon-eye ' + eyeState + (wasBlinking ? ' blinking' : ''));
+      const wasHopping = miniEye.classList.contains('happy-hop');
+      miniEye.className =
+        'mascot-stage ' + eyeState + (wasBlinking ? ' blinking' : '') + (wasHopping ? ' happy-hop' : '');
+    }
+    const mascotImg = document.getElementById('mascot-img');
+    if (mascotImg) {
+      const targetSrc =
+        eyeState === 'err' ? 'assets/mascot_crit.jpg' :
+        eyeState === 'warn' ? 'assets/mascot_warn.jpg' :
+        'assets/mascot_ok.jpg';
+      if (!mascotImg.getAttribute('src').endsWith(targetSrc)) {
+        mascotImg.setAttribute('src', targetSrc);
+      }
     }
 
     const w5 = d.windows['5h'] || w;
@@ -1159,53 +1179,37 @@
     window.addEventListener('blur', stopDrag);
   })();
 
-  // Alive cartoon eye: looks around naturally, follows hover cursor, and blinks
-  (function initCartoonEye() {
-    const eye = document.getElementById('mini-eye');
-    const pupil = document.getElementById('ce-pupil-group');
-    if (!eye || !pupil) return;
+  // Alive Pokopia mascot: gentle parallax tilt, periodic squishy bounce, and joyful hop on click
+  (function initPokopiaMascot() {
+    const stage = document.getElementById('mini-eye');
+    if (!stage) return;
 
-    let hovering = false;
-    function lookAt(dx, dy) {
-      pupil.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    }
-
-    // Idle friendly glances
-    const poses = [
-      [0, 0], [-8, -2], [8, -2], [-6, 3], [6, 3], [0, -3], [9, 0], [-9, 0], [0, 0]
-    ];
-    function scheduleGlance() {
-      if (!hovering) {
-        const [dx, dy] = poses[Math.floor(Math.random() * poses.length)];
-        lookAt(dx, dy);
+    function scheduleSquish() {
+      if (!stage.classList.contains('happy-hop')) {
+        stage.classList.add('blinking');
+        setTimeout(() => stage.classList.remove('blinking'), 230);
       }
-      setTimeout(scheduleGlance, 1800 + Math.random() * 2400);
+      setTimeout(scheduleSquish, 3800 + Math.random() * 3400);
     }
-    setTimeout(scheduleGlance, 1200);
+    setTimeout(scheduleSquish, 2600);
 
-    // Natural blink every 3.5-6.5s
-    function scheduleBlink() {
-      eye.classList.add('blinking');
-      setTimeout(() => eye.classList.remove('blinking'), 150);
-      setTimeout(scheduleBlink, 3500 + Math.random() * 3200);
-    }
-    setTimeout(scheduleBlink, 2500);
+    stage.addEventListener('click', () => {
+      stage.classList.remove('happy-hop');
+      void stage.offsetWidth;
+      stage.classList.add('happy-hop');
+      setTimeout(() => stage.classList.remove('happy-hop'), 500);
+    });
 
-    // Follow cursor gently when hovering the widget
     const miniView = document.getElementById('mini-view');
     if (miniView) {
       miniView.addEventListener('mousemove', (e) => {
-        hovering = true;
-        const rect = eye.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const angle = Math.atan2(e.clientY - cy, e.clientX - cx);
-        const dist = Math.min(10, Math.hypot(e.clientX - cx, e.clientY - cy) / 8);
-        lookAt(Math.cos(angle) * dist, Math.sin(angle) * dist * 0.65);
+        const rect = stage.getBoundingClientRect();
+        const dx = Math.max(-1, Math.min(1, (e.clientX - (rect.left + rect.width / 2)) / 70));
+        const dy = Math.max(-1, Math.min(1, (e.clientY - (rect.top + rect.height / 2)) / 70));
+        stage.style.transform = `translate(${(dx * 3).toFixed(1)}px, ${(dy * 2.5).toFixed(1)}px) rotate(${(dx * 3.5).toFixed(1)}deg)`;
       });
       miniView.addEventListener('mouseleave', () => {
-        hovering = false;
-        lookAt(0, 0);
+        stage.style.transform = '';
       });
     }
   })();
