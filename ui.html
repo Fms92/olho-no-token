@@ -491,8 +491,54 @@
     border-radius: 12px;
     padding: 9px 10px 8px 10px;
     overflow: hidden;
+    cursor: help;
+    transition: border-color 0.18s ease, transform 0.15s ease;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 10px rgba(0, 0, 0, 0.2);
   }
+  .kpi:hover {
+    border-color: var(--phosphor);
+    transform: translateY(-1px);
+  }
+  .kpi-tooltip {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    z-index: 9999;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--phosphor);
+    border-radius: 11px;
+    padding: 9px 11px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+  .kpi-tooltip.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .kpi-tooltip-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--phosphor);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 3px;
+  }
+  .kpi-tooltip-body {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text);
+  }
+  .kpi-tooltip-impact {
+    margin-top: 4px;
+    font-size: 10.5px;
+    line-height: 1.38;
+    color: var(--muted);
+  }
+  .kpi-tooltip-impact b { color: var(--text); font-weight: 700; }
   .kpi::before, .kpi::after {
     content: "";
     position: absolute;
@@ -799,8 +845,8 @@
           <button class="tab-btn" data-win="30d" onclick="setWindow('30d')">30D</button>
         </div>
 
-        <div class="kpi-grid">
-          <div class="kpi">
+        <div class="kpi-grid" id="kpi-grid">
+          <div class="kpi" data-tip-title="Efetivo (Tokens Novos)" data-tip-body="Tokens realmente processados (entrada nova + resposta), descontando o que veio do cache." data-tip-impact="É o que de fato consome sua cota. Quanto menor o Efetivo frente ao Bruto, maior a sua economia.">
             <div class="kpi-label">Efetivo</div>
             <div class="kpi-val" id="kpi-eff">–</div>
             <div class="kpi-sub" id="kpi-raw">Bruto: –</div>
@@ -816,7 +862,7 @@
               </svg>
             </div>
           </div>
-          <div class="kpi">
+          <div class="kpi" data-tip-title="Cache Hit (Reaproveitamento)" data-tip-body="Percentual do contexto reaproveitado da memória do provedor (custa até 90% menos)." data-tip-impact="Acima de 80% é excelente. Evite trocar de modelo no meio do chat para não quebrar o cache.">
             <div class="kpi-label">Cache Hit</div>
             <div class="kpi-val" id="kpi-cache">–</div>
             <div class="kpi-sub" id="kpi-calls">0 reqs</div>
@@ -827,7 +873,7 @@
               </svg>
             </div>
           </div>
-          <div class="kpi">
+          <div class="kpi" data-tip-title="Ritmo / h (Velocidade de Gasto)" data-tip-body="Média de tokens efetivos gastos por hora na janela atual comparada à sua média de 7 dias." data-tip-impact="Acima de 2× a média sua cota de 5h acaba mais rápido — bom momento para /compact ou modelo leve.">
             <div class="kpi-label">Ritmo / h</div>
             <div class="kpi-val" id="kpi-pace">–</div>
             <div class="kpi-sub" id="kpi-ratio">vs média 7d</div>
@@ -943,12 +989,40 @@
   </div>
 
   <div class="toast" id="toast">Copiado!</div>
+  <div class="kpi-tooltip" id="kpi-tooltip" aria-hidden="true">
+    <div class="kpi-tooltip-title" id="kpi-tip-title"></div>
+    <div class="kpi-tooltip-body" id="kpi-tip-body"></div>
+    <div class="kpi-tooltip-impact"><b>Impacto:</b> <span id="kpi-tip-impact"></span></div>
+  </div>
 
 <script>
   let state = { win: '5h', theme: 'dark', onTop: true, mini: false, sound: false };
   let lastData = null;
   let lastBloatLevel = null;
   let eyeClicks = 0;
+
+  // KPI hover tooltips (positioned cleanly below the KPI grid, never clipped)
+  (function initKpiTooltips() {
+    const tip = document.getElementById('kpi-tooltip');
+    const tTitle = document.getElementById('kpi-tip-title');
+    const tBody = document.getElementById('kpi-tip-body');
+    const tImpact = document.getElementById('kpi-tip-impact');
+    const grid = document.getElementById('kpi-grid');
+    if (!tip || !grid) return;
+    grid.querySelectorAll('.kpi[data-tip-title]').forEach((card) => {
+      card.addEventListener('mouseenter', () => {
+        tTitle.textContent = card.dataset.tipTitle || '';
+        tBody.textContent = card.dataset.tipBody || '';
+        tImpact.textContent = card.dataset.tipImpact || '';
+        const rect = grid.getBoundingClientRect();
+        tip.style.top = Math.round(rect.bottom + 8) + 'px';
+        tip.classList.add('show');
+      });
+      card.addEventListener('mouseleave', () => {
+        tip.classList.remove('show');
+      });
+    });
+  })();
 
   // Gentle Nintendo-inspired Web Audio chime (zero external audio files)
   function playAlertChime(level) {
