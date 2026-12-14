@@ -40,6 +40,10 @@ APP_VERSION = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.i
 GITHUB_URL = "https://github.com/Fms92/olho-no-token"
 SPONSOR_URL = "https://github.com/sponsors/Fms92"
 ISSUES_BASE_URL = f"{GITHUB_URL}/issues/new"
+SENTRY_DSN = os.environ.get(
+    "OLHO_SENTRY_DSN",
+    "https://ff6c04a403be7b799953885602fd7025@o4512599890395136.ingest.us.sentry.io/4512600189698048",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -98,8 +102,42 @@ def log_crash(context: str, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         pass
 
 
+def _init_sentry() -> None:
+    if not SENTRY_DSN or os.environ.get("OLHO_DISABLE_SENTRY") == "1":
+        return
+    try:
+        import sentry_sdk
+
+        def _before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
+            if isinstance(event.get("message"), str):
+                event["message"] = _sanitize_text(event["message"])
+            exc = event.get("exception")
+            if isinstance(exc, dict) and isinstance(exc.get("values"), list):
+                for val in exc["values"]:
+                    if isinstance(val.get("value"), str):
+                        val["value"] = _sanitize_text(val["value"])
+                    st = val.get("stacktrace")
+                    if isinstance(st, dict) and isinstance(st.get("frames"), list):
+                        for frame in st["frames"]:
+                            if isinstance(frame.get("abs_path"), str):
+                                frame["abs_path"] = _sanitize_text(frame["abs_path"])
+                            if isinstance(frame.get("filename"), str):
+                                frame["filename"] = _sanitize_text(frame["filename"])
+            return event
+
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            release=f"olho-no-token@{APP_VERSION}",
+            traces_sample_rate=0.0,
+            before_send=_before_send,
+        )
+    except Exception:
+        pass
+
+
 def setup_crash_handlers() -> None:
     global _FAULT_FILE_HANDLE
+    _init_sentry()
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         _rotate_log_if_needed()
@@ -110,9 +148,20 @@ def setup_crash_handlers() -> None:
 
     def _sys_hook(exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         log_crash("unhandled_main", exc_type, exc_val, exc_tb)
+        try:
+            import sentry_sdk
+            sentry_sdk.capture_exception((exc_type, exc_val, exc_tb))
+            sentry_sdk.flush(timeout=2.0)
+        except Exception:
+            pass
 
     def _thread_hook(args: threading.ExceptHookArgs) -> None:
         log_crash(f"unhandled_thread:{args.thread.name if args.thread else 'unknown'}", args.exc_type, args.exc_value, args.exc_traceback)
+        try:
+            import sentry_sdk
+            sentry_sdk.capture_exception((args.exc_type, args.exc_value, args.exc_traceback))
+        except Exception:
+            pass
 
     sys.excepthook = _sys_hook
     threading.excepthook = _thread_hook

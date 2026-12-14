@@ -12,6 +12,7 @@ use tauri::{LogicalSize, Size, WebviewWindow};
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_URL: &str = "https://github.com/Fms92/olho-no-token";
 const SPONSOR_URL: &str = "https://github.com/sponsors/Fms92";
+const SENTRY_DSN: &str = "https://27b49842aaf0e6ba783c40967c644096@o4512599890395136.ingest.us.sentry.io/4512600189829120";
 const MAX_AGE_SECS: i64 = 31 * 86_400;
 const MAX_LOG_BYTES: u64 = 512 * 1024;
 
@@ -838,6 +839,18 @@ fn close_app(window: WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let _sentry_guard = if std::env::var("OLHO_DISABLE_SENTRY").as_deref() != Ok("1") {
+        Some(sentry::init((
+            SENTRY_DSN,
+            sentry::ClientOptions {
+                release: Some(format!("olho-no-token-tauri@{}", APP_VERSION).into()),
+                send_default_pii: false,
+                ..Default::default()
+            },
+        )))
+    } else {
+        None
+    };
     install_panic_hook();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
