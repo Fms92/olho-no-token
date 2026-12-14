@@ -558,22 +558,33 @@
     filter: drop-shadow(0 0 3px rgba(0, 229, 153, 0.65));
   }
 
-  /* Stamp alert (1984 style) */
+  /* Custom Pokopia-identity SVG icon sizing */
+  .ui-ico {
+    width: 14px;
+    height: 14px;
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+  .mini-actions .ui-ico { width: 12px; height: 12px; }
+
+  /* Tactile game-HUD alert balloon */
   .stamp-alert {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px dashed var(--border-strong);
+    padding: 9px 11px;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-strong);
     background: var(--surface);
     font-family: var(--mono);
     font-size: 10.5px;
     font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.22);
   }
-  .stamp-alert.err { border-color: var(--signal); background: var(--signal-soft); color: var(--signal); }
-  .stamp-alert.warn { border-color: var(--warn); color: var(--warn); }
-  .stamp-alert.ok { border-color: var(--phosphor); background: var(--phosphor-soft); color: var(--phosphor); }
+  .stamp-alert.err { border-color: var(--signal); background: linear-gradient(135deg, rgba(255,107,43,0.18), rgba(255,107,43,0.06)); color: var(--signal); }
+  .stamp-alert.warn { border-color: var(--warn); background: linear-gradient(135deg, rgba(245,166,35,0.16), rgba(245,166,35,0.05)); color: var(--warn); }
+  .stamp-alert.ok { border-color: var(--phosphor); background: linear-gradient(135deg, rgba(0,229,153,0.16), rgba(0,229,153,0.05)); color: var(--phosphor); }
 
   /* Context bar */
   .ctx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
@@ -678,9 +689,15 @@
         <span>OLHO NO TOKEN</span>
       </div>
       <div class="mini-actions">
-        <button class="icon-btn" id="mini-pin" title="Sempre no topo" onclick="toggleOnTop()">📌</button>
-        <button class="icon-btn" title="Expandir" onclick="toggleMini(false)">⤢</button>
-        <button class="icon-btn" title="Fechar" onclick="closeApp()">✕</button>
+        <button class="icon-btn" id="mini-pin" title="Sempre no topo" onclick="toggleOnTop()">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        </button>
+        <button class="icon-btn" title="Expandir" onclick="toggleMini(false)">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button class="icon-btn" title="Fechar" onclick="closeApp()">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
     </div>
 
@@ -720,10 +737,17 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="icon-btn" id="theme-btn" title="Alternar Teletela / Dossiê" onclick="toggleTheme()">☀️</button>
-        <button class="btn-signal" title="Apoiar o projeto no GitHub" onclick="openExternal('sponsor')">☕ Apoiar</button>
-        <button class="icon-btn" title="Modo compacto" onclick="toggleMini(true)">⤡</button>
-        <button class="icon-btn" title="Fechar" onclick="closeApp()">✕</button>
+        <button class="icon-btn" id="theme-btn" title="Alternar tema" onclick="toggleTheme()"></button>
+        <button class="btn-signal" title="Apoiar o projeto no GitHub" onclick="openExternal('sponsor')">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span>Apoiar</span>
+        </button>
+        <button class="icon-btn" title="Modo compacto" onclick="toggleMini(true)">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button class="icon-btn" title="Fechar" onclick="closeApp()">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
     </div>
 
@@ -829,7 +853,10 @@
               <div class="switch on" id="sw-ontop" onclick="toggleOnTop()"></div>
             </div>
             <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 2s, sem telemetria e sem gastar tokens.</div>
-            <button class="btn-outline" style="margin-top:2px;" onclick="openLogs()">📁 Abrir pasta de logs locais</button>
+            <button class="btn-outline" style="margin-top:2px;" onclick="openLogs()">
+              <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              <span>Abrir pasta de logs locais</span>
+            </button>
           </div>
         </details>
 
@@ -843,8 +870,14 @@
         </details>
 
         <div class="footer-btns">
-          <button class="btn-outline" onclick="openExternal('github')">⌘ GitHub</button>
-          <button class="btn-outline" onclick="openExternal('issues')">⚑ Relatar bug</button>
+          <button class="btn-outline" onclick="openExternal('github')">
+            <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+            <span>GitHub</span>
+          </button>
+          <button class="btn-outline" onclick="openExternal('issues')">
+            <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+            <span>Relatar bug</span>
+          </button>
         </div>
 
         <div class="ministry-footer">MINISTÉRIO DA ECONOMIA DE TOKENS · 1984 · v0.3.0</div>
@@ -889,10 +922,13 @@
     setTimeout(() => t.classList.remove('show'), ms);
   }
 
+  const ICON_SUN = '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+  const ICON_MOON = '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
-    document.getElementById('theme-btn').textContent = theme === 'dark' ? '☀️' : '🌙';
+    document.getElementById('theme-btn').innerHTML = theme === 'dark' ? ICON_SUN : ICON_MOON;
   }
 
   const bridge = {
