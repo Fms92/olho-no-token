@@ -1018,6 +1018,16 @@
               </span>
               <div class="switch" id="sw-sound" onclick="toggleSound()"></div>
             </div>
+            <div class="toggle-row" style="gap:8px;">
+              <span>Modelo leve</span>
+              <select id="pref-light-model" onchange="setPreferredLightModel(this.value)" style="max-width:165px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:3px 6px;font-size:10.5px;font-family:var(--mono);">
+                <option value="auto">Auto (detectado)</option>
+                <option value="Gemini 4 Neon (Low)">Gemini 4 Neon (Low)</option>
+                <option value="Gemini 4 Hydrogen (Low)">Gemini 4 Hydrogen (Low)</option>
+                <option value="Gemini 4 Carbon (Medium)">Gemini 4 Carbon (Medium)</option>
+                <option value="Claude Sonnet">Claude Sonnet</option>
+              </select>
+            </div>
             <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 2s, sem telemetria e sem gastar tokens.</div>
             <button class="btn-outline" style="margin-top:2px;" onclick="openLogs()">
               <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
@@ -1065,6 +1075,47 @@
   let eyeClicks = 0;
   let tipDismissedKey = '';
   let currentTipCopy = '/compact';
+  let preferredLightModel = 'auto';
+  try {
+    const savedPref = localStorage.getItem('olli_preferred_light_model');
+    if (savedPref) preferredLightModel = savedPref;
+  } catch (e) {}
+
+  function setPreferredLightModel(val) {
+    preferredLightModel = val || 'auto';
+    try { localStorage.setItem('olli_preferred_light_model', preferredLightModel); } catch (e) {}
+    if (lastData) {
+      const w = (lastData.windows || {})[state.win] || {};
+      updateOlliTip(lastData, w);
+    }
+  }
+
+  function isGenericModelName(name) {
+    const s = String(name || '').trim().toLowerCase();
+    return !s || s === 'antigravity' || s === 'unknown' || s === 'default' || s === 'auto';
+  }
+
+  function syncDetectedModelOptions(d) {
+    const sel = document.getElementById('pref-light-model');
+    if (!sel) return;
+    const pool = ((d.windows && (d.windows['30d'] || d.windows['7d'])) || {}).by_model || [];
+    const existing = new Set(Array.from(sel.options).map((o) => o.value));
+    for (const m of pool) {
+      if ((m.tier === 'leve' || m.tier === 'medio') && !isGenericModelName(m.model)) {
+        const label = formatModelName(m.model);
+        if (!isGenericModelName(label) && !existing.has(label)) {
+          const opt = document.createElement('option');
+          opt.value = label;
+          opt.textContent = label;
+          sel.appendChild(opt);
+          existing.add(label);
+        }
+      }
+    }
+    if (sel.value !== preferredLightModel && existing.has(preferredLightModel)) {
+      sel.value = preferredLightModel;
+    }
+  }
 
   function copyOlliTip() {
     if (!currentTipCopy) return;
@@ -1102,9 +1153,15 @@
     } else if ((w.calls || 0) >= 5 && cachePct < 60) {
       tip = { key: 'cache60', text: 'Cache ' + Math.round(cachePct) + '% · mantenha o modelo', label: 'Copiar /compact', copy: '/compact' };
     } else if (heavyPct >= 45 && totalCalls >= 5) {
-      const pool = ((d.windows && (d.windows['30d'] || d.windows['7d'])) || w).by_model || [];
-      const light = pool.find((m) => m.tier === 'leve') || pool.find((m) => m.tier === 'medio');
-      const suggested = light ? formatModelName(light.model) : 'Gemini 4 Neon (Low)';
+      syncDetectedModelOptions(d);
+      let suggested = preferredLightModel;
+      if (!suggested || suggested === 'auto') {
+        const pool = ((d.windows && (d.windows['30d'] || d.windows['7d'])) || w).by_model || [];
+        const light = pool.find((m) => m.tier === 'leve' && !isGenericModelName(m.model))
+          || pool.find((m) => m.tier === 'medio' && !isGenericModelName(m.model));
+        suggested = light ? formatModelName(light.model) : 'Gemini 4 Neon (Low)';
+        if (isGenericModelName(suggested)) suggested = 'Gemini 4 Neon (Low)';
+      }
       tip = {
         key: 'heavy45',
         text: Math.round(heavyPct) + '% em Pesado · tente ' + suggested,
