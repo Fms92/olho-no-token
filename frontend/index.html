@@ -999,8 +999,9 @@
             <div class="savings-sub" id="sav-detail">0 tokens poupados · base por modelo</div>
           </div>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--phosphor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
+            <path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/>
+            <path d="M2 9v1c0 1.1.9 2 2 2h1"/>
+            <path d="M16 11h.01"/>
           </svg>
         </div>
 
@@ -1098,7 +1099,7 @@
   function syncDetectedModelOptions(d) {
     const sel = document.getElementById('pref-light-model');
     if (!sel) return;
-    const pool = ((d.windows && (d.windows['30d'] || d.windows['7d'])) || {}).by_model || [];
+    const pool = ((d.windows && (d.windows['7d'] || d.windows['today'])) || {}).by_model || [];
     const existing = new Set(Array.from(sel.options).map((o) => o.value));
     for (const m of pool) {
       if ((m.tier === 'leve' || m.tier === 'medio') && !isGenericModelName(m.model)) {

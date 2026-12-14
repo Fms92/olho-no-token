@@ -38,7 +38,7 @@ VERSION_FILE = APP_DIR / "VERSION"
 APP_VERSION = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.is_file() else "0.3.0"
 
 GITHUB_URL = "https://github.com/Fms92/olho-no-token"
-SPONSOR_URL = "https://github.com/sponsors/Fms92"
+SPONSOR_URL = "https://livepix.gg/olhonotoken"
 ISSUES_BASE_URL = f"{GITHUB_URL}/issues/new"
 SENTRY_DSN = os.environ.get(
     "OLHO_SENTRY_DSN",
@@ -348,7 +348,7 @@ class MultiProviderScanner:
     def _ag_conv_id(path: Path) -> str:
         return path.parent.parent.parent.name if path.parent.name == "logs" else path.parent.name
 
-    def scan(self, max_files: int | None = None) -> dict[str, Any]:
+    def scan(self, max_files: int | None = None, pinned_conv_id: str | None = None) -> dict[str, Any]:
         now = datetime.now(analyzer.LOCAL_TZ)
         cutoff = time.time() - self.MAX_AGE_DAYS * 86400
         all_discovered = self._discover_files()
@@ -395,6 +395,7 @@ class MultiProviderScanner:
         # skip re-aggregating 29k+ events and just update clock/ago in <1ms.
         sig = (
             max_files,
+            pinned_conv_id,
             focused_ag_id,
             focused_rank,
             tuple((str(f), m, s) for f, m, s, _ in target_files),
@@ -418,6 +419,17 @@ class MultiProviderScanner:
         focused_conv_mtime = -1.0
         external_newer_conv: dict[str, Any] | None = None
         external_newer_mtime = -1.0
+        pinned_conv: dict[str, Any] | None = None
+        pinned_conv_mtime = -1.0
+        latest_cid = ""
+        focused_cid = ""
+        external_cid = ""
+        pinned_cid = ""
+
+        focused_ref_sec = max(
+            focused_view_sec,
+            ag_item_by_id[focused_ag_id][1] if focused_ag_id and focused_ag_id in ag_item_by_id else -1.0,
+        )
 
         for f, mtime, size, kind in target_files:
             key = str(f)
@@ -439,23 +451,32 @@ class MultiProviderScanner:
 
             if parsed:
                 cid = self._ag_conv_id(f) if kind == "antigravity" else ""
+                item_cid = cid or key
                 if kind == "antigravity" and cid in annotations and annotations[cid].get("title"):
                     parsed["title"] = annotations[cid]["title"]
 
                 conversations.append(parsed)
 
+                if pinned_conv_id and item_cid == pinned_conv_id:
+                    pinned_conv = parsed
+                    pinned_conv_mtime = mtime
+                    pinned_cid = item_cid
+
                 if mtime > latest_mtime:
                     latest_mtime = mtime
                     latest_conv = parsed
+                    latest_cid = item_cid
 
                 if kind == "antigravity" and cid == focused_ag_id:
                     focused_conv = parsed
                     focused_conv_mtime = mtime
-                elif focused_view_sec > 0 and mtime > focused_view_sec + 1.0:
+                    focused_cid = item_cid
+                elif focused_ref_sec > 0 and mtime > focused_ref_sec + 1.0:
                     if kind == "claude" or (kind == "antigravity" and cid not in annotations):
                         if mtime > external_newer_mtime:
                             external_newer_mtime = mtime
                             external_newer_conv = parsed
+                            external_cid = item_cid
 
         if max_files is None:
             for stale in list(self._cache.keys()):
@@ -478,11 +499,18 @@ class MultiProviderScanner:
         avg_7d_day = w_7d["pace_tokens_per_active_day"]
         pace_ratio = round(w_today["total_tokens"] / avg_7d_day, 2) if avg_7d_day > 0 else None
 
-        active_conv = external_newer_conv or focused_conv or latest_conv
+        active_conv = pinned_conv or external_newer_conv or focused_conv or latest_conv
         active_mtime = (
-            external_newer_mtime if external_newer_conv
+            pinned_conv_mtime if pinned_conv
+            else external_newer_mtime if external_newer_conv
             else focused_conv_mtime if focused_conv
             else latest_mtime
+        )
+        active_cid = (
+            pinned_cid if pinned_conv
+            else external_cid if external_newer_conv
+            else focused_cid if focused_conv
+            else latest_cid
         )
 
         active_info = None
@@ -490,6 +518,8 @@ class MultiProviderScanner:
             last_ev = active_conv["events"][-1]
             cur_ctx = last_ev["context"]
             active_info = {
+                "conv_id": active_cid,
+                "pinned": bool(pinned_conv is not None),
                 "title": active_conv["title"],
                 "model": last_ev["model"],
                 "tier": last_ev["tier"],
@@ -546,6 +576,14 @@ class PulsoAPI:
         self._latest_snapshot: dict[str, Any] | None = None
         self._stop_event = threading.Event()
         self._last_err_log = 0.0
+        self.pinned_conv_id: str | None = None
+
+    def toggle_pin_context(self, conv_id: str | None = None) -> dict[str, Any]:
+        if self.pinned_conv_id or not conv_id:
+            self.pinned_conv_id = None
+            return {"pinned": False, "conv_id": None}
+        self.pinned_conv_id = str(conv_id)
+        return {"pinned": True, "conv_id": self.pinned_conv_id}
 
     def _log_poll_error(self, context: str) -> None:
         now_t = time.time()
@@ -558,7 +596,7 @@ class PulsoAPI:
         """Runs inside pywebview's post-init background thread (safe for WinForms/WebView2 STA)."""
         if not self._stop_event.is_set():
             try:
-                quick = self.scanner.scan(max_files=5)
+                quick = self.scanner.scan(max_files=5, pinned_conv_id=self.pinned_conv_id)
                 with self._lock:
                     self._latest_snapshot = quick
             except Exception:
@@ -566,7 +604,7 @@ class PulsoAPI:
 
         while not self._stop_event.is_set():
             try:
-                snap = self.scanner.scan()
+                snap = self.scanner.scan(pinned_conv_id=self.pinned_conv_id)
                 with self._lock:
                     self._latest_snapshot = snap
             except Exception:
@@ -757,7 +795,31 @@ def _start_local_server(api: PulsoAPI) -> tuple[ThreadingHTTPServer, int]:
     return server, port
 
 
+_INSTANCE_MUTEX_HANDLE: Any = None
+
+
+def _acquire_single_instance_lock() -> bool:
+    """Prevents multiple concurrent HUD instances on Windows via a named mutex."""
+    global _INSTANCE_MUTEX_HANDLE
+    if platform.system() != "Windows":
+        return True
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, "Local\\OlhoNoTokenSingleInstanceMutex")
+        if not handle:
+            return True
+        _INSTANCE_MUTEX_HANDLE = handle
+        ERROR_ALREADY_EXISTS = 183
+        if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+            return False
+    except Exception:
+        pass
+    return True
+
+
 def main() -> None:
+    if not _acquire_single_instance_lock():
+        return
     setup_crash_handlers()
     state = _load_state()
     api = PulsoAPI(state)

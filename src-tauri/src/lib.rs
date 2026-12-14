@@ -11,7 +11,7 @@ use tauri::{LogicalSize, Size, WebviewWindow};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GITHUB_URL: &str = "https://github.com/Fms92/olho-no-token";
-const SPONSOR_URL: &str = "https://github.com/sponsors/Fms92";
+const SPONSOR_URL: &str = "https://livepix.gg/olhonotoken";
 const SENTRY_DSN: &str = "https://27b49842aaf0e6ba783c40967c644096@o4512599890395136.ingest.us.sentry.io/4512600189829120";
 const MAX_AGE_SECS: i64 = 31 * 86_400;
 const MAX_LOG_BYTES: u64 = 512 * 1024;

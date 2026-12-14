@@ -370,18 +370,21 @@
   }
   .brand-sub {
     font-family: var(--mono);
-    font-size: 9.5px;
+    font-size: 8px;
     color: var(--phosphor);
-    letter-spacing: 0.5px;
+    letter-spacing: 0.1px;
     margin-top: 2px;
     text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .top-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .top-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 
   .icon-btn {
-    width: 27px;
-    height: 27px;
+    width: 24px;
+    height: 24px;
     border-radius: 7px;
     border: 1px solid var(--border);
     background: var(--bg);
@@ -400,14 +403,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    padding: 5px 10px;
+    gap: 4px;
+    padding: 3px 7px;
     border-radius: 7px;
     border: 1px solid var(--signal);
     background: var(--signal);
     color: #FFFFFF;
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
     cursor: pointer;
     letter-spacing: 0.3px;
@@ -690,6 +693,21 @@
   /* Context bar */
   .ctx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
   .ctx-title { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctx-pin-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: color 0.12s, border-color 0.12s, background 0.12s;
+  }
+  .ctx-pin-btn:hover { color: var(--phosphor); border-color: var(--border); }
+  .ctx-pin-btn.active { color: var(--phosphor); border-color: var(--phosphor); background: var(--phosphor-soft); }
   .ctx-num { font-family: var(--mono); font-size: 11.5px; font-weight: 800; flex-shrink: 0; }
   .bar-track { width: 100%; height: 7px; background: var(--bar-bg); border-radius: 99px; overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 99px; background: var(--phosphor); transition: width 0.3s ease; }
@@ -867,7 +885,7 @@
         </div>
         <div>
           <div class="brand-title">OLHO NO TOKEN</div>
-          <div class="brand-sub" id="brand-sub">◉ OLLI · 100% LOCAL · 0 TOKENS</div>
+          <div class="brand-sub" id="brand-sub">◉ OLLI · ATIVO</div>
         </div>
       </div>
       <div class="top-actions">
@@ -961,7 +979,12 @@
 
         <div class="card">
           <div class="ctx-row">
-            <div class="ctx-title" id="ctx-title">Nenhuma conversa ativa</div>
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
+              <div class="ctx-title" id="ctx-title">Nenhuma conversa ativa</div>
+              <button class="ctx-pin-btn" id="ctx-pin-btn" title="Fixar conversa atual" onclick="togglePinContext()">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+              </button>
+            </div>
             <div class="ctx-num" id="ctx-num">0 / 200k</div>
           </div>
           <div class="led-bar" id="ctx-led-bar"></div>
@@ -999,8 +1022,9 @@
             <div class="savings-sub" id="sav-detail">0 tokens poupados · base por modelo</div>
           </div>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--phosphor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.9;">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
+            <path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/>
+            <path d="M2 9v1c0 1.1.9 2 2 2h1"/>
+            <path d="M16 11h.01"/>
           </svg>
         </div>
 
@@ -1098,7 +1122,7 @@
   function syncDetectedModelOptions(d) {
     const sel = document.getElementById('pref-light-model');
     if (!sel) return;
-    const pool = ((d.windows && (d.windows['30d'] || d.windows['7d'])) || {}).by_model || [];
+    const pool = ((d.windows && (d.windows['7d'] || d.windows['today'])) || {}).by_model || [];
     const existing = new Set(Array.from(sel.options).map((o) => o.value));
     for (const m of pool) {
       if ((m.tier === 'leve' || m.tier === 'medio') && !isGenericModelName(m.model)) {
@@ -1322,6 +1346,19 @@
     });
   }
 
+  async function togglePinContext() {
+    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.toggle_pin_context) return;
+    try {
+      const res = await window.pywebview.api.toggle_pin_context(window._currentConvId || null);
+      const pinBtn = document.getElementById('ctx-pin-btn');
+      if (pinBtn && res) {
+        pinBtn.classList.toggle('active', Boolean(res.pinned));
+        pinBtn.title = res.pinned ? 'Desafixar conversa (voltar ao automático)' : 'Fixar conversa atual';
+      }
+      refreshNow();
+    } catch (e) {}
+  }
+
   function toggleTheme() {
     const next = state.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next);
@@ -1391,6 +1428,16 @@
     let ctxPct = 0;
     if (act) {
       ctxPct = Math.min(100, Math.round((act.context / 200000) * 100));
+      window._currentConvId = act.conv_id || null;
+      const pinBtn = document.getElementById('ctx-pin-btn');
+      if (pinBtn) {
+        pinBtn.classList.toggle('active', Boolean(act.pinned));
+        pinBtn.title = act.pinned ? 'Desafixar conversa (voltar ao automático)' : 'Fixar conversa atual';
+      }
+      const brandSub = document.getElementById('brand-sub');
+      if (brandSub) {
+        brandSub.textContent = act.pinned ? '◉ OLLI · FIXADO' : '◉ OLLI · ATIVO';
+      }
       document.getElementById('ctx-title').textContent = act.title || 'Conversa ativa';
       document.getElementById('ctx-num').textContent = `${fmt(act.context)} / 200k`;
       const mb = document.getElementById('ctx-model-badge');
