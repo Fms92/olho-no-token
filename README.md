@@ -6,17 +6,18 @@ Estética **Teletela 1984** (modo escuro padrão) + **Dossiê #1984** (modo clar
 
 ---
 
-## ✨ Recursos (`v0.2.0`)
+## ✨ Recursos (`v0.3.0`)
 
-- **0 tokens de IA para monitorar**: lê apenas logs locais em disco com cache incremental por `mtime`.
+- **0 tokens de IA para monitorar**: lê apenas logs locais em disco com varredura direta (`os.scandir`) e leitura incremental por byte-offset.
+- **Detecção instantânea da conversa aberta**: acompanha automaticamente a aba ativa do Antigravity (mesmo sem enviar nova mensagem) com o título oficial da barra lateral.
 - **Multi-provedor**:
-  - **Antigravity** (`~/.gemini/antigravity/brain/**/transcript.jsonl`)
+  - **Antigravity** (`~/.gemini/antigravity/brain/**/.system_generated/logs/transcript.jsonl`)
   - **Claude Code** (`~/.claude/projects/**/*.jsonl`)
   - *Roadmap*: Codex CLI, Cursor e APIs (Grok/OpenAI/Anthropic).
 - **4 janelas de tempo**: `5h`, `Hoje`, `7d` e `30d`.
 - **Modo Mini Pílula & Expandido**: fica sempre no topo sem atrapalhar o código.
 - **Alertas de contexto**: avisa quando uma conversa está inflada (`[CRIME DE CONTEXTO]`) para você rodar `/compact`.
-- **Apoio opcional via PIX (`☕`)**: gera QR Code e Copia-e-Cola EMVCo localmente, sem backend.
+- **Privacidade & diagnóstico local**: 100% offline, sem telemetria. Em caso de falha, grava um log local sanitizado em `%LOCALAPPDATA%\OlhoNoToken\logs\crash.log` (sem conteúdo de prompts).
 - **Landing page inclusa**: pronta em `site/index.html` para publicar no GitHub Pages.
 
 ---
@@ -48,6 +49,14 @@ pythonw token_hud.pyw
 - [x] `v0.2.0` — Identidade **Teletela 1984 / Dossiê**, suporte ao Claude Code, PIX local e Landing Page (`site/index.html`)
 - [ ] `v0.3.0` — Migração para **Tauri v2 (Rust)** (executável leve de ~5 MB, bandeja do sistema e releases via GitHub Actions)
 - [ ] `v0.4.0` — Suporte a Codex CLI, Cursor e estimativa de custo por modelo
+
+---
+
+## 🤝 Contribuindo & Apoio
+
+Contribuições são muito bem-vindas! Veja o guia em [CONTRIBUTING.md](CONTRIBUTING.md) para abrir issues ou pull requests.
+
+Se o projeto te ajuda no dia a dia, você pode deixar uma **★ estrela no repositório** ou apoiar pelo botão **♥ Sponsor** no topo da página.
 
 ---
 

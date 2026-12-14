@@ -1,0 +1,20 @@
+name: Sugerir melhoria
+description: Proponha suporte a novos provedores de IA, métricas ou melhorias de interface.
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema ou necessidade você quer resolver?
+      placeholder: "ex.: Gostaria de acompanhar também o consumo do Cursor / Codex CLI."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Como você imagina a solução?
+      description: Descreva o comportamento esperado mantendo o princípio 100% local e 0 tokens de IA.
+    validations:
+      required: true

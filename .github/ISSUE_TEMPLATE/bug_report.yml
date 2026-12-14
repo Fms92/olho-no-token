@@ -1,0 +1,41 @@
+name: Relatar bug
+description: Reporte um travamento, erro de leitura ou comportamento inesperado no Olho No Token.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por ajudar a melhorar o **Olho No Token**!
+        O app é 100% local e não envia telemetria automaticamente — se houver um log em `%LOCALAPPDATA%\OlhoNoToken\logs\crash.log`, você pode colar abaixo (ele já mascara o caminho do seu usuário).
+
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Olho No Token
+      placeholder: "ex.: v0.3.0 (Instalador Windows) ou v0.3.0 (Python)"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Sistema Operacional
+      placeholder: "ex.: Windows 11 23H2"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e, se possível, como reproduzi-lo.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Trecho do crash.log (opcional)
+      description: Abra Configurações → "Abrir pasta de logs locais" dentro do app para localizar o arquivo.
+      render: text

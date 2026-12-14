@@ -417,31 +417,6 @@
   }
   .switch.on::after { transform: translateX(16px); }
 
-  /* PIX Panel */
-  #pix-panel { display: none; flex-direction: column; gap: 10px; }
-  #pix-panel.open { display: flex; }
-  .pix-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .pix-opt {
-    padding: 8px 4px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--surface);
-    color: var(--text); font-family: var(--mono); font-size: 11.5px; font-weight: 700;
-    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  }
-  .pix-opt.active { border-color: var(--signal); background: var(--signal-soft); color: var(--signal); }
-  .pix-custom-row { display: flex; gap: 6px; }
-  .pix-input {
-    flex: 1; padding: 7px 9px; border-radius: 7px;
-    border: 1px solid var(--border); background: var(--bg);
-    color: var(--text); font-family: var(--mono); font-size: 11.5px;
-  }
-  .qr-box {
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-    padding: 12px; background: #FFFFFF;
-    border: 1.5px solid var(--border-strong); border-radius: 9px;
-  }
-  .qr-box svg { width: 162px; height: 162px; display: block; }
-  .qr-note { font-size: 10.5px; color: #333; font-family: var(--mono); }
-
   .footer-btns { display: flex; gap: 7px; }
   .footer-btns .btn-outline { flex: 1; }
 
@@ -506,40 +481,13 @@
       </div>
       <div class="top-actions">
         <button class="icon-btn" id="theme-btn" title="Alternar Teletela / Dossiê" onclick="toggleTheme()">☀️</button>
-        <button class="btn-signal" onclick="togglePixPanel()">☕ Apoiar</button>
+        <button class="btn-signal" title="Apoiar o projeto no GitHub" onclick="openExternal('sponsor')">☕ Apoiar</button>
         <button class="icon-btn" title="Modo compacto" onclick="toggleMini(true)">⤡</button>
         <button class="icon-btn" title="Fechar" onclick="closeApp()">✕</button>
       </div>
     </div>
 
     <div class="scroll-body">
-      <!-- PIX PANEL -->
-      <div id="pix-panel">
-        <div class="sec-header">
-          <span><span class="tag">◉</span> DOSSIÊ DE APOIO · PIX</span>
-          <button class="icon-btn" onclick="togglePixPanel(false)">←</button>
-        </div>
-        <div class="card">
-          <div style="font-weight:700; font-size:13.5px; margin-bottom:3px;">Pague um café ao Ministério ☕</div>
-          <div style="font-size:11.5px; color:var(--muted);">O Olho No Token é 100% gratuito e open-source. Se ele te ajuda a economizar cota, considere apoiar via PIX.</div>
-        </div>
-        <div class="pix-grid">
-          <button class="pix-opt" data-val="2" onclick="selectPix(2)"><span>☕</span><span>R$ 2</span></button>
-          <button class="pix-opt active" data-val="5" onclick="selectPix(5)"><span>☕</span><span>R$ 5</span></button>
-          <button class="pix-opt" data-val="10" onclick="selectPix(10)"><span>🍰</span><span>R$ 10</span></button>
-          <button class="pix-opt" data-val="25" onclick="selectPix(25)"><span>🚀</span><span>R$ 25</span></button>
-        </div>
-        <div class="pix-custom-row">
-          <input id="pix-custom" class="pix-input" type="number" min="1" step="1" placeholder="Outro valor (R$)" />
-          <button class="btn-outline" onclick="selectCustomPix()">Gerar</button>
-        </div>
-        <div class="qr-box">
-          <div id="qr-svg">Gerando QR Code...</div>
-          <div class="qr-note" id="qr-note">Escaneie com o app do seu banco</div>
-        </div>
-        <button class="btn-signal" style="padding:8px;" onclick="copyPixCode()">COPIAR CÓDIGO PIX (COPIA E COLA)</button>
-      </div>
-
       <!-- MAIN MONITOR CONTENT -->
       <div id="main-panel" style="display:flex; flex-direction:column; gap:11px;">
         <div class="sec-header">
@@ -641,6 +589,7 @@
               <div class="switch on" id="sw-ontop" onclick="toggleOnTop()"></div>
             </div>
             <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 2s, sem telemetria e sem gastar tokens.</div>
+            <button class="btn-outline" style="margin-top:2px;" onclick="openLogs()">📁 Abrir pasta de logs locais</button>
           </div>
         </details>
 
@@ -666,7 +615,7 @@
   <div class="toast" id="toast">Copiado!</div>
 
 <script>
-  let state = { win: '5h', theme: 'dark', onTop: true, mini: false, pixOpen: false, pixVal: 5, pixCode: '' };
+  let state = { win: '5h', theme: 'dark', onTop: true, mini: false };
   let lastData = null;
   let eyeClicks = 0;
 
@@ -770,42 +719,6 @@
     bridge.call('set_mode', { isMini });
   }
 
-  function togglePixPanel(force) {
-    state.pixOpen = typeof force === 'boolean' ? force : !state.pixOpen;
-    document.getElementById('pix-panel').classList.toggle('open', state.pixOpen);
-    document.getElementById('main-panel').style.display = state.pixOpen ? 'none' : 'flex';
-    if (state.pixOpen && !state.pixCode) selectPix(state.pixVal);
-  }
-
-  async function selectPix(val) {
-    state.pixVal = val;
-    document.querySelectorAll('.pix-opt').forEach(b => {
-      b.classList.toggle('active', Number(b.dataset.val) === val);
-    });
-    const res = await bridge.call('generate_pix', { amount: Number(val) });
-    if (!res) return;
-    state.pixCode = res.payload || '';
-    document.getElementById('qr-svg').innerHTML = res.svg || '';
-    document.getElementById('qr-note').textContent = `PIX R$ ${Number(val).toFixed(2).replace('.', ',')} · ${res.merchant}`;
-  }
-
-  function selectCustomPix() {
-    const v = parseFloat(document.getElementById('pix-custom').value);
-    if (isNaN(v) || v < 1) { showToast('Informe um valor ≥ R$ 1'); return; }
-    document.querySelectorAll('.pix-opt').forEach(b => b.classList.remove('active'));
-    selectPix(v);
-  }
-
-  async function copyPixCode() {
-    if (!state.pixCode) return;
-    if (navigator.clipboard && bridge.isTauri()) {
-      await navigator.clipboard.writeText(state.pixCode);
-    } else {
-      await bridge.call('copy_text', { text: state.pixCode });
-    }
-    showToast('Código PIX copiado!');
-  }
-
   function setWindow(w) {
     state.win = w;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.win === w));
@@ -813,6 +726,7 @@
   }
 
   function openExternal(which) { bridge.call('open_url', { which }); }
+  function openLogs() { bridge.call('open_logs'); }
   function closeApp() { bridge.call('close_app'); }
 
   function renderData(d) {

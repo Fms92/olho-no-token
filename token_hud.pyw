@@ -1,37 +1,129 @@
 #!/usr/bin/env python3
 """
-Pulso●IA — Floating Always-on-Top Token Monitor HUD (0 LLM tokens).
+Olho No Token — Floating Always-on-Top Token Monitor HUD (0 LLM tokens).
 
 Features:
-- Neo-Brutalist Light & Dark UI powered by pywebview (Edge WebView2)
-- Multi-provider incremental mtime-cached scanner (Antigravity + Claude Code)
+- Teletela 1984 (Dark) & Dossiê #1984 (Light) UI powered by pywebview (Edge WebView2)
+- Fast zero-rglob incremental scanner (Antigravity + Claude Code) with active-tab focus detection
 - 5h / Today / 7d / 30d windows, Cache Hit %, active context /compact meter
-- Built-in local PIX BR Code (EMV + CRC16) QR Code generator via segno
+- 100% local, zero telemetry, sanitized local rotating crash log (%LOCALAPPDATA%\\OlhoNoToken\\logs\\crash.log)
 """
 
 from __future__ import annotations
 
+import faulthandler
 import importlib.util
-import io
 import json
 import os
+import platform
 import subprocess
 import sys
 import threading
 import time
-import unicodedata
+import traceback
+import urllib.parse
 import webbrowser
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import segno
 import webview
 
 APP_DIR = Path(__file__).resolve().parent
 UI_FILE = APP_DIR / "ui.html"
 STATE_FILE = APP_DIR / "hud_state.json"
-PIX_CONFIG_FILE = APP_DIR / "pix_config.json"
+VERSION_FILE = APP_DIR / "VERSION"
+APP_VERSION = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.is_file() else "0.3.0"
+
+GITHUB_URL = "https://github.com/Fms92/olho-no-token"
+SPONSOR_URL = "https://github.com/sponsors/Fms92"
+ISSUES_BASE_URL = f"{GITHUB_URL}/issues/new"
+
+
+# ---------------------------------------------------------------------------
+# Sanitized Local Crash Logger (100% offline, zero telemetry)
+# ---------------------------------------------------------------------------
+def get_log_dir() -> Path:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data) / "OlhoNoToken" / "logs"
+    return Path.home() / ".olho-no-token" / "logs"
+
+
+LOG_DIR = get_log_dir()
+CRASH_LOG_FILE = LOG_DIR / "crash.log"
+_LOG_LOCK = threading.Lock()
+_MAX_LOG_BYTES = 512 * 1024  # 512 KB
+_FAULT_FILE_HANDLE: Any = None
+
+
+def _sanitize_text(text: str) -> str:
+    """Masks the user's home directory path so crash logs are safe to paste in GitHub issues."""
+    home_str = str(Path.home())
+    if home_str:
+        text = text.replace(home_str, "%USERPROFILE%")
+        text = text.replace(home_str.replace("\\", "/"), "%USERPROFILE%")
+    return text
+
+
+def _rotate_log_if_needed() -> None:
+    try:
+        if CRASH_LOG_FILE.is_file() and CRASH_LOG_FILE.stat().st_size >= _MAX_LOG_BYTES:
+            backup = CRASH_LOG_FILE.with_suffix(".log.1")
+            if backup.exists():
+                backup.unlink(missing_ok=True)
+            CRASH_LOG_FILE.replace(backup)
+    except OSError:
+        pass
+
+
+def log_crash(context: str, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        with _LOG_LOCK:
+            _rotate_log_if_needed()
+            ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            tb_text = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
+            entry = (
+                f"[{ts}] v{APP_VERSION} | Python {platform.python_version()} | "
+                f"{platform.system()} {platform.release()} | {context}\n"
+                f"{_sanitize_text(tb_text)}\n"
+                f"{'-' * 60}\n"
+            )
+            with CRASH_LOG_FILE.open("a", encoding="utf-8", errors="replace") as fh:
+                fh.write(entry)
+    except Exception:
+        pass
+
+
+def setup_crash_handlers() -> None:
+    global _FAULT_FILE_HANDLE
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        _rotate_log_if_needed()
+        _FAULT_FILE_HANDLE = CRASH_LOG_FILE.open("a", encoding="utf-8", errors="replace")
+        faulthandler.enable(file=_FAULT_FILE_HANDLE, all_threads=True)
+    except Exception:
+        pass
+
+    def _sys_hook(exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        log_crash("unhandled_main", exc_type, exc_val, exc_tb)
+
+    def _thread_hook(args: threading.ExceptHookArgs) -> None:
+        log_crash(f"unhandled_thread:{args.thread.name if args.thread else 'unknown'}", args.exc_type, args.exc_value, args.exc_traceback)
+
+    sys.excepthook = _sys_hook
+    threading.excepthook = _thread_hook
+
+
+def build_bug_report_url() -> str:
+    params = urllib.parse.urlencode({
+        "template": "bug_report.yml",
+        "version": f"v{APP_VERSION} (Python)",
+        "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
+    })
+    return f"{ISSUES_BASE_URL}?{params}"
+
 
 # Prefer local optimized analyzer (direct scandir + incremental offset parsing)
 LOCAL_ANALYZER = APP_DIR / "analyze_tokens.py"
@@ -55,60 +147,6 @@ _spec = importlib.util.spec_from_file_location("analyze_tokens", str(ANALYZER_PA
 assert _spec and _spec.loader
 analyzer = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(analyzer)
-
-
-# ---------------------------------------------------------------------------
-# PIX BR Code (EMVCo + CRC16-CCITT) Generator — 100% local, 0% fees
-# ---------------------------------------------------------------------------
-def _clean_ascii(text: str, max_len: int) -> str:
-    norm = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-    return " ".join(norm.split())[:max_len] or "PULSO IA"
-
-
-def _tlv(tag: str, value: str) -> str:
-    return f"{tag}{len(value):02d}{value}"
-
-
-def _crc16_ccitt(payload: str) -> str:
-    crc = 0xFFFF
-    for ch in payload.encode("utf-8"):
-        crc ^= ch << 8
-        for _ in range(8):
-            if crc & 0x8000:
-                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
-            else:
-                crc = (crc << 1) & 0xFFFF
-    return f"{crc:04X}"
-
-
-def build_pix_payload(
-    pix_key: str,
-    amount: float,
-    merchant_name: str = "PULSO IA",
-    merchant_city: str = "SAO PAULO",
-    txid: str = "PULSOIA",
-) -> str:
-    gui = _tlv("00", "br.gov.bcb.pix")
-    key = _tlv("01", pix_key.strip())
-    mai = _tlv("26", gui + key)
-    add_data = _tlv("62", _tlv("05", _clean_ascii(txid, 25).replace(" ", "") or "***"))
-
-    parts = [
-        _tlv("00", "01"),  # Payload Format Indicator
-        mai,
-        _tlv("52", "0000"),  # Merchant Category Code
-        _tlv("53", "986"),   # Currency BRL
-    ]
-    if amount and amount > 0:
-        parts.append(_tlv("54", f"{amount:.2f}"))
-    parts.extend([
-        _tlv("58", "BR"),
-        _tlv("59", _clean_ascii(merchant_name, 25)),
-        _tlv("60", _clean_ascii(merchant_city, 15)),
-        add_data,
-    ])
-    raw = "".join(parts) + "6304"
-    return raw + _crc16_ccitt(raw)
 
 
 # ---------------------------------------------------------------------------
@@ -233,7 +271,6 @@ class MultiProviderScanner:
     MAX_AGE_DAYS = 31
 
     def __init__(self) -> None:
-        # key -> (mtime, size, parsed_conv, parser_state)
         self._cache: dict[str, tuple[float, int, dict[str, Any] | None, dict[str, Any] | None]] = {}
         self._ann_cache: dict[str, tuple[int, dict[str, Any]]] = {}
 
@@ -268,7 +305,6 @@ class MultiProviderScanner:
             else {}
         )
 
-        # Map discovered Antigravity transcripts by full UUID so we can locate the focused one even if >31d old
         ag_item_by_id: dict[str, tuple[Path, float, int, str]] = {}
         for item in all_discovered:
             if item[3] == "antigravity":
@@ -290,7 +326,6 @@ class MultiProviderScanner:
                     else info.get("mtime_ns", 0) / 1_000_000_000
                 )
 
-        # Only process conversations within the 31-day window (always keeping newest + currently viewed)
         recent_files = [item for item in all_discovered if item[1] >= cutoff]
         if not recent_files and all_discovered:
             recent_files = all_discovered[:1]
@@ -346,8 +381,6 @@ class MultiProviderScanner:
                     focused_conv = parsed
                     focused_conv_mtime = mtime
                 elif focused_view_sec > 0 and mtime > focused_view_sec + 1.0:
-                    # Only override focused Antigravity tab if Claude Code received a newer event
-                    # OR a brand-new Antigravity conversation without an annotation yet just wrote events
                     if kind == "claude" or (kind == "antigravity" and cid not in annotations):
                         if mtime > external_newer_mtime:
                             external_newer_mtime = mtime
@@ -434,21 +467,27 @@ class PulsoAPI:
         self.scanner = MultiProviderScanner()
         self.state = state
         self.window: webview.Window | None = None
-        self.pix_cfg = self._load_pix_config()
         self._lock = threading.Lock()
         self._latest_snapshot: dict[str, Any] | None = None
         self._stop_event = threading.Event()
+        self._last_err_log = 0.0
+
+    def _log_poll_error(self, context: str) -> None:
+        now_t = time.time()
+        if (now_t - self._last_err_log) >= 60.0:
+            self._last_err_log = now_t
+            exc_type, exc_val, exc_tb = sys.exc_info()
+            log_crash(context, exc_type, exc_val, exc_tb)
 
     def start_polling(self) -> None:
         """Runs inside pywebview's post-init background thread (safe for WinForms/WebView2 STA)."""
-        # Publish active context immediately from top 5 recent convs
         if not self._stop_event.is_set():
             try:
                 quick = self.scanner.scan(max_files=5)
                 with self._lock:
                     self._latest_snapshot = quick
             except Exception:
-                pass
+                self._log_poll_error("poll_bootstrap")
 
         while not self._stop_event.is_set():
             try:
@@ -456,23 +495,8 @@ class PulsoAPI:
                 with self._lock:
                     self._latest_snapshot = snap
             except Exception:
-                pass
+                self._log_poll_error("poll_loop")
             self._stop_event.wait(1.5)
-
-    def _load_pix_config(self) -> dict[str, str]:
-        defaults = {
-            "pix_key": "sua-chave-pix@exemplo.com",
-            "merchant_name": "PULSO IA",
-            "merchant_city": "SAO PAULO",
-            "github_url": "https://github.com/seu-usuario/pulso-ia",
-            "issues_url": "https://github.com/seu-usuario/pulso-ia/issues",
-        }
-        try:
-            if PIX_CONFIG_FILE.is_file():
-                defaults.update(json.loads(PIX_CONFIG_FILE.read_text(encoding="utf-8")))
-        except Exception:
-            pass
-        return defaults
 
     def _save_state(self) -> None:
         try:
@@ -521,38 +545,28 @@ class PulsoAPI:
                     pass
             threading.Timer(0.05, _apply).start()
 
-    def generate_pix(self, amount: float) -> dict[str, str]:
-        payload = build_pix_payload(
-            pix_key=self.pix_cfg["pix_key"],
-            amount=float(amount),
-            merchant_name=self.pix_cfg["merchant_name"],
-            merchant_city=self.pix_cfg["merchant_city"],
-        )
-        qr = segno.make(payload, error="m")
-        buf = io.BytesIO()
-        qr.save(buf, kind="svg", xmldecl=False, border=1, dark="#111114", light="#FFFFFF")
-        return {
-            "payload": payload,
-            "svg": buf.getvalue().decode("utf-8"),
-            "merchant": self.pix_cfg["merchant_name"],
-        }
-
-    def copy_text(self, text: str) -> bool:
-        try:
-            subprocess.run(
-                ["clip"],
-                input=text.encode("utf-16le"),
-                check=True,
-                creationflags=0x08000000,  # CREATE_NO_WINDOW
-            )
-            return True
-        except Exception:
-            return False
-
     def open_url(self, which: str) -> None:
-        url = self.pix_cfg.get(f"{which}_url")
+        urls = {
+            "github": GITHUB_URL,
+            "sponsor": SPONSOR_URL,
+            "issues": build_bug_report_url(),
+        }
+        url = urls.get(which)
         if url:
             webbrowser.open(url)
+
+    def open_logs(self) -> None:
+        try:
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            if sys.platform == "win32":
+                os.startfile(str(LOG_DIR))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(LOG_DIR)])
+            else:
+                subprocess.Popen(["xdg-open", str(LOG_DIR)])
+        except Exception:
+            exc_type, exc_val, exc_tb = sys.exc_info()
+            log_crash("open_logs", exc_type, exc_val, exc_tb)
 
     def close_app(self) -> None:
         self._stop_event.set()
@@ -580,6 +594,7 @@ def _load_state() -> dict[str, Any]:
 
 
 def main() -> None:
+    setup_crash_handlers()
     state = _load_state()
     api = PulsoAPI(state)
     is_mini = bool(state.get("mini", False))

@@ -1,12 +1,19 @@
-use chrono::{DateTime, Duration, Local, Utc};
-use qrcode::{render::svg, QrCode};
+use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
-use std::fs;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{LogicalSize, Size, WebviewWindow};
-use walkdir::WalkDir;
+
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const GITHUB_URL: &str = "https://github.com/Fms92/olho-no-token";
+const SPONSOR_URL: &str = "https://github.com/sponsors/Fms92";
+const MAX_AGE_SECS: i64 = 31 * 86_400;
+const MAX_LOG_BYTES: u64 = 512 * 1024;
 
 #[derive(Serialize, Deserialize, Clone)]
 struct InitState {
@@ -24,6 +31,7 @@ struct WindowStats {
     cache_hit_pct: f64,
     calls: u64,
     pace_tokens_per_hour: f64,
+    pace_tokens_per_active_day: f64,
     tiers: HashMap<String, u64>,
 }
 
@@ -33,6 +41,7 @@ struct ActiveConv {
     model: String,
     tier: String,
     context: u64,
+    peak_context: u64,
     bloat: String,
     updated_ago_s: i64,
 }
@@ -40,212 +49,518 @@ struct ActiveConv {
 #[derive(Serialize, Clone)]
 struct Snapshot {
     at: String,
+    scanned: usize,
     windows: HashMap<String, WindowStats>,
-    pace_ratio: f64,
+    pace_ratio: Option<f64>,
     active: Option<ActiveConv>,
     alerts: Vec<(String, String)>,
 }
 
-#[derive(Serialize)]
-struct PixResponse {
-    payload: String,
-    svg: String,
-    merchant: String,
+#[derive(Clone)]
+struct UsageEvent {
+    ts: DateTime<Utc>,
+    input: u64,
+    output: u64,
+    cache_read: u64,
+    context: u64,
+    model: String,
+    tier: String,
 }
 
-#[derive(Deserialize)]
-struct PixConfig {
-    pix_key: String,
-    merchant_name: String,
-    merchant_city: String,
-    github_url: String,
-    issues_url: String,
+#[derive(Clone)]
+struct ParsedConv {
+    title: String,
+    events: Vec<UsageEvent>,
+    peak_context: u64,
 }
 
-fn load_pix_config() -> PixConfig {
-    let default_cfg = PixConfig {
-        pix_key: "sua-chave-pix@exemplo.com".into(),
-        merchant_name: "OLHO NO TOKEN".into(),
-        merchant_city: "SAO PAULO".into(),
-        github_url: "https://github.com/Fms92/olho-no-token".into(),
-        issues_url: "https://github.com/Fms92/olho-no-token/issues".into(),
-    };
-    if let Ok(raw) = fs::read_to_string("pix_config.json") {
-        serde_json::from_str(&raw).unwrap_or(default_cfg)
-    } else {
-        default_cfg
+#[derive(Clone)]
+struct CachedFile {
+    mtime_ns: u128,
+    size: u64,
+    parsed: Option<ParsedConv>,
+}
+
+#[derive(Clone)]
+struct AnnotationInfo {
+    title: Option<String>,
+    view_ns: u128,
+    mtime_ns: u128,
+}
+
+static FILE_CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedFile>>> = OnceLock::new();
+
+fn get_log_dir() -> PathBuf {
+    if let Some(local) = dirs::data_local_dir() {
+        return local.join("OlhoNoToken").join("logs");
     }
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".olho-no-token")
+        .join("logs")
 }
 
-fn crc16_ccitt(data: &[u8]) -> u16 {
-    let mut crc: u16 = 0xFFFF;
-    for &b in data {
-        crc ^= (b as u16) << 8;
-        for _ in 0..8 {
-            if (crc & 0x8000) != 0 {
-                crc = (crc << 1) ^ 0x1021;
-            } else {
-                crc <<= 1;
+fn sanitize_text(input: &str) -> String {
+    if let Some(home) = dirs::home_dir() {
+        let home_str = home.to_string_lossy();
+        let slash_str = home_str.replace('\\', "/");
+        return input
+            .replace(home_str.as_ref(), "%USERPROFILE%")
+            .replace(&slash_str, "%USERPROFILE%");
+    }
+    input.to_string()
+}
+
+fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic_info| {
+        let log_dir = get_log_dir();
+        if fs::create_dir_all(&log_dir).is_ok() {
+            let log_file = log_dir.join("crash.log");
+            if let Ok(meta) = fs::metadata(&log_file) {
+                if meta.len() >= MAX_LOG_BYTES {
+                    let backup = log_dir.join("crash.log.1");
+                    let _ = fs::remove_file(&backup);
+                    let _ = fs::rename(&log_file, &backup);
+                }
+            }
+            if let Ok(mut fh) = OpenOptions::new().create(true).append(true).open(&log_file) {
+                let ts = Local::now().format("%Y-%m-%d %H:%M:%S");
+                let raw = format!(
+                    "[{}] v{} | Rust/Tauri | {} {} | PANIC: {}\n------------------------------------------------------------\n",
+                    ts,
+                    APP_VERSION,
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    panic_info
+                );
+                let _ = fh.write_all(sanitize_text(&raw).as_bytes());
             }
         }
-    }
-    crc
-}
-
-fn tlv(id: &str, val: &str) -> String {
-    format!("{}{:02}{}", id, val.len(), val)
-}
-
-fn build_pix_payload(key: &str, merchant: &str, city: &str, amount: f64) -> String {
-    let gui = tlv("00", "br.gov.bcb.pix");
-    let k = tlv("01", key);
-    let mai = tlv("26", &format!("{}{}", gui, k));
-    let amt_str = format!("{:.2}", amount);
-    let m_name: String = merchant.chars().take(25).collect();
-    let m_city: String = city.chars().take(15).collect();
-    let base = format!(
-        "{}{}{}{}{}{}{}{}{}{}6304",
-        tlv("00", "01"),
-        mai,
-        tlv("52", "0000"),
-        tlv("53", "986"),
-        tlv("54", &amt_str),
-        tlv("58", "BR"),
-        tlv("59", &m_name),
-        tlv("60", &m_city),
-        tlv("62", &tlv("05", "***")),
-        ""
-    );
-    let crc = crc16_ccitt(base.as_bytes());
-    format!("{}{:04X}", base, crc)
+        default_hook(panic_info);
+    }));
 }
 
 fn classify_tier(model: &str) -> &'static str {
     let m = model.to_lowercase();
-    if m.contains("opus") || m.contains("high") || m.contains("pro") {
+    if m.contains("opus") || m.contains("high") || m.contains("pro") || m.contains("ultra") {
         "pesado"
-    } else if m.contains("sonnet") || m.contains("carbon") || m.contains("medium") {
+    } else if m.contains("sonnet")
+        || m.contains("carbon")
+        || m.contains("medium")
+        || m.contains("hydrogen")
+    {
         "medio"
     } else {
         "leve"
     }
 }
 
-struct UsageEvent {
-    ts: DateTime<Utc>,
-    input: u64,
-    output: u64,
-    cache_read: u64,
-    model: String,
-    title: String,
+fn sys_time_to_ns(t: SystemTime) -> u128 {
+    t.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
 }
 
-fn scan_events() -> Vec<UsageEvent> {
-    let mut events = Vec::new();
-    let Some(home) = dirs::home_dir() else {
-        return events;
-    };
-    let roots: Vec<PathBuf> = vec![
-        home.join(".gemini").join("antigravity").join("brain"),
-        home.join(".claude").join("projects"),
-    ];
+fn sys_time_to_secs(t: SystemTime) -> i64 {
+    t.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
 
-    for root in roots {
-        if !root.exists() {
+fn extract_ann_title(raw: &str) -> Option<String> {
+    let start_key = "title:\"";
+    let start = raw.find(start_key)? + start_key.len();
+    let rest = &raw[start..];
+    let mut out = String::new();
+    let mut escaped = false;
+    for ch in rest.chars() {
+        if escaped {
+            out.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            let trimmed = out.trim().to_string();
+            return if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            };
+        } else {
+            out.push(ch);
+        }
+    }
+    None
+}
+
+fn extract_ann_view_ns(raw: &str) -> u128 {
+    let key = "last_user_view_time:{seconds:";
+    let Some(pos) = raw.find(key) else {
+        return 0;
+    };
+    let rest = &raw[pos + key.len()..];
+    let secs_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let secs: u128 = secs_str.parse().unwrap_or(0);
+    if secs == 0 {
+        return 0;
+    }
+    let nanos: u128 = if let Some(npos) = rest.find("nanos:") {
+        let nrest = &rest[npos + "nanos:".len()..];
+        let nstr: String = nrest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        nstr.parse().unwrap_or(0)
+    } else {
+        0
+    };
+    secs.saturating_mul(1_000_000_000).saturating_add(nanos)
+}
+
+fn load_antigravity_annotations(home: &Path) -> HashMap<String, AnnotationInfo> {
+    let mut map = HashMap::new();
+    let ann_dir = home.join(".gemini").join("antigravity").join("annotations");
+    let Ok(entries) = fs::read_dir(&ann_dir) else {
+        return map;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.ends_with(".pbtxt") {
             continue;
         }
-        for entry in WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            if name != "transcript.jsonl" && !name.ends_with(".jsonl") {
-                continue;
-            }
-            let Ok(content) = fs::read_to_string(path) else {
-                continue;
-            };
-            let fallback_ts = entry
-                .metadata()
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .map(DateTime::<Utc>::from)
-                .unwrap_or_else(Utc::now);
+        let cid = name[..name.len() - 6].to_string();
+        let mtime_ns = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .map(sys_time_to_ns)
+            .unwrap_or(0);
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        map.insert(
+            cid,
+            AnnotationInfo {
+                title: extract_ann_title(&raw),
+                view_ns: extract_ann_view_ns(&raw),
+                mtime_ns,
+            },
+        );
+    }
+    map
+}
 
-            for line in content.lines() {
-                let Ok(v) = serde_json::from_str::<Value>(line) else {
-                    continue;
-                };
-                let usage = v
-                    .get("usage")
-                    .or_else(|| v.get("message").and_then(|m| m.get("usage")));
-                let Some(u) = usage else {
-                    continue;
-                };
-                let input = u
-                    .get("input_tokens")
-                    .or_else(|| u.get("promptTokenCount"))
-                    .and_then(|x| x.as_u64())
-                    .unwrap_or(0);
-                let output = u
-                    .get("output_tokens")
-                    .or_else(|| u.get("candidatesTokenCount"))
-                    .and_then(|x| x.as_u64())
-                    .unwrap_or(0);
-                let cache_read = u
-                    .get("cache_read_input_tokens")
-                    .or_else(|| u.get("cachedContentTokenCount"))
-                    .and_then(|x| x.as_u64())
-                    .unwrap_or(0);
-                if input + output + cache_read == 0 {
-                    continue;
+#[derive(Clone)]
+struct DiscoveredFile {
+    path: PathBuf,
+    mtime_secs: i64,
+    mtime_ns: u128,
+    size: u64,
+    kind: &'static str,
+    conv_id: String,
+}
+
+fn discover_files(home: &Path) -> Vec<DiscoveredFile> {
+    let mut out = Vec::new();
+
+    // Antigravity: direct probe inside ~/.gemini/antigravity/brain/<conv_id>/...
+    let ag_root = home.join(".gemini").join("antigravity").join("brain");
+    if let Ok(entries) = fs::read_dir(&ag_root) {
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let Some(cid) = dir.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let std_path = dir.join(".system_generated").join("logs").join("transcript.jsonl");
+            let candidate = if std_path.is_file() {
+                Some(std_path)
+            } else {
+                let legacy = dir.join("transcript.jsonl");
+                if legacy.is_file() {
+                    Some(legacy)
+                } else {
+                    None
                 }
-                let model = v
-                    .get("model")
-                    .or_else(|| v.get("message").and_then(|m| m.get("model")))
-                    .and_then(|x| x.as_str())
-                    .unwrap_or("Desconhecido")
-                    .to_string();
-                let ts = v
-                    .get("timestamp")
-                    .and_then(|x| x.as_str())
-                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or(fallback_ts);
-                events.push(UsageEvent {
-                    ts,
-                    input,
-                    output,
-                    cache_read,
-                    model,
-                    title: name.to_string(),
-                });
+            };
+            if let Some(p) = candidate {
+                if let Ok(meta) = fs::metadata(&p) {
+                    if let Ok(mod_t) = meta.modified() {
+                        out.push(DiscoveredFile {
+                            path: p,
+                            mtime_secs: sys_time_to_secs(mod_t),
+                            mtime_ns: sys_time_to_ns(mod_t),
+                            size: meta.len(),
+                            kind: "antigravity",
+                            conv_id: cid.to_string(),
+                        });
+                    }
+                }
             }
         }
     }
-    events.sort_by_key(|e| e.ts);
-    events
+
+    // Claude Code: direct depth-2 probe inside ~/.claude/projects
+    let cc_root = home.join(".claude").join("projects");
+    if let Ok(entries) = fs::read_dir(&cc_root) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                if p.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                    if let Ok(meta) = fs::metadata(&p) {
+                        if let Ok(mod_t) = meta.modified() {
+                            out.push(DiscoveredFile {
+                                path: p,
+                                mtime_secs: sys_time_to_secs(mod_t),
+                                mtime_ns: sys_time_to_ns(mod_t),
+                                size: meta.len(),
+                                kind: "claude",
+                                conv_id: String::new(),
+                            });
+                        }
+                    }
+                }
+            } else if p.is_dir() {
+                if let Ok(sub_entries) = fs::read_dir(&p) {
+                    for sub in sub_entries.flatten() {
+                        let sp = sub.path();
+                        if sp.is_file() && sp.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                            if let Ok(meta) = fs::metadata(&sp) {
+                                if let Ok(mod_t) = meta.modified() {
+                                    out.push(DiscoveredFile {
+                                        path: sp,
+                                        mtime_secs: sys_time_to_secs(mod_t),
+                                        mtime_ns: sys_time_to_ns(mod_t),
+                                        size: meta.len(),
+                                        kind: "claude",
+                                        conv_id: String::new(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    out.sort_by(|a, b| b.mtime_ns.cmp(&a.mtime_ns));
+    out
 }
 
-fn aggregate(events: &[UsageEvent], since: DateTime<Utc>, hours: f64) -> WindowStats {
-    let mut s = WindowStats::default();
-    for e in events.iter().filter(|e| e.ts >= since) {
-        s.input_tokens += e.input;
-        s.output_tokens += e.output;
-        s.cache_read_tokens += e.cache_read;
-        s.calls += 1;
-        *s.tiers.entry(classify_tier(&e.model).into()).or_insert(0) += 1;
+fn extract_user_title(content: &str, fallback: &str) -> String {
+    let extracted = if let Some(s) = content.find("<USER_REQUEST>") {
+        let rest = &content[s + "<USER_REQUEST>".len()..];
+        if let Some(e) = rest.find("</USER_REQUEST>") {
+            &rest[..e]
+        } else {
+            rest
+        }
+    } else {
+        content
+    };
+    let clean: String = extracted.split_whitespace().collect::<Vec<_>>().join(" ");
+    if clean.is_empty() {
+        return fallback.to_string();
     }
+    let chars: Vec<char> = clean.chars().collect();
+    if chars.len() > 48 {
+        let mut s: String = chars[..48].iter().collect();
+        s.push('…');
+        s
+    } else {
+        clean
+    }
+}
+
+fn line_has_usage_marker(line: &str) -> bool {
+    line.contains("\"usage\"")
+        || line.contains("\"input_tokens\"")
+        || line.contains("\"promptTokenCount\"")
+        || line.contains("\"output_tokens\"")
+        || line.contains("\"candidatesTokenCount\"")
+        || line.contains("\"cache_read_tokens\"")
+        || line.contains("\"cache_read_input_tokens\"")
+        || line.contains("\"cachedContentTokenCount\"")
+}
+
+fn parse_transcript_file(item: &DiscoveredFile) -> Option<ParsedConv> {
+    let file = File::open(&item.path).ok()?;
+    let reader = BufReader::new(file);
+    let fallback_ts = Utc
+        .timestamp_opt(item.mtime_secs, 0)
+        .single()
+        .unwrap_or_else(Utc::now);
+
+    let short_id: String = if item.conv_id.len() >= 8 {
+        item.conv_id[..8].to_string()
+    } else if !item.conv_id.is_empty() {
+        item.conv_id.clone()
+    } else {
+        item.path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("conv")
+            .chars()
+            .take(32)
+            .collect()
+    };
+
+    let mut title = if item.kind == "claude" {
+        format!("[Claude] {}", short_id)
+    } else {
+        format!("Conversa {}", short_id)
+    };
+    let mut found_title = item.kind == "claude";
+    let mut events = Vec::new();
+    let mut peak_context: u64 = 0;
+
+    for line_res in reader.lines() {
+        let Ok(line) = line_res else {
+            continue;
+        };
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let want_title = !found_title && trimmed.contains("\"USER_INPUT\"");
+        let want_usage = line_has_usage_marker(trimmed);
+        if !want_title && !want_usage {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+
+        if want_title && v.get("type").and_then(|x| x.as_str()) == Some("USER_INPUT") {
+            if let Some(c) = v.get("content").and_then(|x| x.as_str()) {
+                title = extract_user_title(c, &title);
+                found_title = true;
+            }
+        }
+        if !want_usage {
+            continue;
+        }
+
+        let src = v
+            .get("usage")
+            .or_else(|| v.get("message").and_then(|m| m.get("usage")))
+            .filter(|u| u.is_object())
+            .unwrap_or(&v);
+
+        let inp = src
+            .get("input_tokens")
+            .or_else(|| src.get("promptTokenCount"))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0);
+        let out = src
+            .get("output_tokens")
+            .or_else(|| src.get("candidatesTokenCount"))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0);
+        let cache_r = src
+            .get("cache_read_tokens")
+            .or_else(|| src.get("cache_read_input_tokens"))
+            .or_else(|| src.get("cachedContentTokenCount"))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0);
+        let cache_w = src
+            .get("cache_creation_input_tokens")
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0);
+
+        if inp + out + cache_r + cache_w == 0 {
+            continue;
+        }
+
+        let model = v
+            .get("model")
+            .or_else(|| v.get("message").and_then(|m| m.get("model")))
+            .and_then(|x| x.as_str())
+            .unwrap_or(if item.kind == "claude" {
+                "Claude Code"
+            } else {
+                "Antigravity"
+            })
+            .to_string();
+
+        let ts = v
+            .get("created_at")
+            .or_else(|| v.get("timestamp"))
+            .and_then(|x| x.as_str())
+            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&Utc))
+            .unwrap_or(fallback_ts);
+
+        let tier = classify_tier(&model).to_string();
+        let input_eff = inp + cache_w;
+        let ctx = input_eff + cache_r;
+        if ctx > peak_context {
+            peak_context = ctx;
+        }
+
+        events.push(UsageEvent {
+            ts,
+            input: input_eff,
+            output: out,
+            cache_read: cache_r,
+            context: ctx,
+            model,
+            tier,
+        });
+    }
+
+    if events.is_empty() {
+        return None;
+    }
+
+    Some(ParsedConv {
+        title,
+        events,
+        peak_context,
+    })
+}
+
+fn aggregate(convs: &[ParsedConv], now: DateTime<Utc>, since: DateTime<Utc>) -> WindowStats {
+    let mut s = WindowStats::default();
+    let mut active_days: HashSet<chrono::NaiveDate> = HashSet::new();
+
+    for c in convs {
+        for e in &c.events {
+            if e.ts < since {
+                continue;
+            }
+            s.input_tokens += e.input;
+            s.output_tokens += e.output;
+            s.cache_read_tokens += e.cache_read;
+            s.calls += 1;
+            active_days.insert(e.ts.with_timezone(&Local).date_naive());
+            *s.tiers.entry(e.tier.clone()).or_insert(0) += 1;
+        }
+    }
+
     s.total_tokens = s.input_tokens + s.output_tokens + s.cache_read_tokens;
     if s.total_tokens > 0 {
-        s.cache_hit_pct = (s.cache_read_tokens as f64 / s.total_tokens as f64) * 100.0;
+        s.cache_hit_pct = ((s.cache_read_tokens as f64 / s.total_tokens as f64) * 1000.0).round() / 10.0;
     }
-    let eff = (s.input_tokens + s.output_tokens) as f64;
-    s.pace_tokens_per_hour = eff / hours.max(1.0);
+    let hours = ((now - since).num_seconds() as f64 / 3600.0).max(1.0);
+    s.pace_tokens_per_hour = (((s.input_tokens + s.output_tokens) as f64 / hours) * 10.0).round() / 10.0;
+    let days = active_days.len().max(1) as f64;
+    s.pace_tokens_per_active_day = ((s.total_tokens as f64 / days) * 10.0).round() / 10.0;
     s
+}
+
+fn fmt_tokens(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.2}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.1}k", n as f64 / 1_000.0)
+    } else {
+        n.to_string()
+    }
 }
 
 #[tauri::command]
@@ -260,54 +575,209 @@ fn get_init_state() -> InitState {
 #[tauri::command]
 fn get_snapshot() -> Snapshot {
     let now = Utc::now();
-    let events = scan_events();
-    let mut windows = HashMap::new();
-    let w5 = aggregate(&events, now - Duration::hours(5), 5.0);
-    let w_today = aggregate(&events, now - Duration::hours(24), 24.0);
-    let w7 = aggregate(&events, now - Duration::days(7), 168.0);
-    let w30 = aggregate(&events, now - Duration::days(30), 720.0);
+    let now_secs = now.timestamp();
+    let cutoff = now_secs - MAX_AGE_SECS;
 
-    let pace_ratio = if w7.pace_tokens_per_hour > 0.0 {
-        w5.pace_tokens_per_hour / w7.pace_tokens_per_hour
-    } else {
-        0.0
+    let Some(home) = dirs::home_dir() else {
+        return Snapshot {
+            at: Local::now().format("%H:%M:%S").to_string(),
+            scanned: 0,
+            windows: HashMap::new(),
+            pace_ratio: None,
+            active: None,
+            alerts: Vec::new(),
+        };
     };
 
-    let active = events.last().map(|e| {
-        let ctx = e.input + e.cache_read;
+    let all_discovered = discover_files(&home);
+    let annotations = load_antigravity_annotations(&home);
+
+    let mut ag_by_id: HashMap<String, &DiscoveredFile> = HashMap::new();
+    for item in &all_discovered {
+        if item.kind == "antigravity" {
+            ag_by_id.insert(item.conv_id.clone(), item);
+        }
+    }
+
+    let mut focused_ag_id: Option<String> = None;
+    let mut focused_view_secs: i64 = -1;
+    let mut focused_rank: (u128, u128) = (0, 0);
+    for (cid, info) in &annotations {
+        if !ag_by_id.contains_key(cid) {
+            continue;
+        }
+        let rank = (info.view_ns, info.mtime_ns);
+        if rank > focused_rank {
+            focused_rank = rank;
+            focused_ag_id = Some(cid.clone());
+            let best_ns = if info.view_ns > 0 { info.view_ns } else { info.mtime_ns };
+            focused_view_secs = (best_ns / 1_000_000_000) as i64;
+        }
+    }
+
+    let mut target_files: Vec<DiscoveredFile> = all_discovered
+        .iter()
+        .filter(|it| it.mtime_secs >= cutoff)
+        .cloned()
+        .collect();
+    if target_files.is_empty() {
+        if let Some(first) = all_discovered.first() {
+            target_files.push(first.clone());
+        }
+    }
+    if let Some(ref fid) = focused_ag_id {
+        if let Some(fitem) = ag_by_id.get(fid) {
+            if !target_files.iter().any(|t| t.path == fitem.path) {
+                target_files.insert(0, (*fitem).clone());
+            }
+        }
+    }
+
+    let cache_mutex = FILE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut cache = cache_mutex.lock().unwrap_or_else(|e| e.into_inner());
+
+    let mut live_keys: HashSet<PathBuf> = HashSet::new();
+    let mut conversations: Vec<ParsedConv> = Vec::new();
+    let mut latest_conv: Option<(ParsedConv, i64)> = None;
+    let mut focused_conv: Option<(ParsedConv, i64)> = None;
+    let mut external_newer: Option<(ParsedConv, i64)> = None;
+
+    for item in &target_files {
+        live_keys.insert(item.path.clone());
+        let parsed_opt = match cache.get(&item.path) {
+            Some(c) if c.mtime_ns == item.mtime_ns && c.size == item.size => c.parsed.clone(),
+            _ => {
+                let parsed = parse_transcript_file(item);
+                cache.insert(
+                    item.path.clone(),
+                    CachedFile {
+                        mtime_ns: item.mtime_ns,
+                        size: item.size,
+                        parsed: parsed.clone(),
+                    },
+                );
+                parsed
+            }
+        };
+
+        if let Some(mut conv) = parsed_opt {
+            if item.kind == "antigravity" {
+                if let Some(ann) = annotations.get(&item.conv_id) {
+                    if let Some(ref t) = ann.title {
+                        conv.title = t.clone();
+                    }
+                }
+            }
+
+            if latest_conv
+                .as_ref()
+                .map(|(_, mt)| item.mtime_secs > *mt)
+                .unwrap_or(true)
+            {
+                latest_conv = Some((conv.clone(), item.mtime_secs));
+            }
+
+            if item.kind == "antigravity" && focused_ag_id.as_deref() == Some(item.conv_id.as_str()) {
+                focused_conv = Some((conv.clone(), item.mtime_secs));
+            } else if focused_view_secs > 0 && item.mtime_secs > focused_view_secs + 1 {
+                if item.kind == "claude"
+                    || (item.kind == "antigravity" && !annotations.contains_key(&item.conv_id))
+                {
+                    if external_newer
+                        .as_ref()
+                        .map(|(_, mt)| item.mtime_secs > *mt)
+                        .unwrap_or(true)
+                    {
+                        external_newer = Some((conv.clone(), item.mtime_secs));
+                    }
+                }
+            }
+
+            conversations.push(conv);
+        }
+    }
+
+    cache.retain(|k, _| live_keys.contains(k));
+    drop(cache);
+
+    let local_now = Local::now();
+    let start_today_local = local_now
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|ndt| Local.from_local_datetime(&ndt).single())
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|| now - Duration::hours(24));
+
+    let w5 = aggregate(&conversations, now, now - Duration::hours(5));
+    let w_today = aggregate(&conversations, now, start_today_local);
+    let w7 = aggregate(&conversations, now, now - Duration::days(7));
+    let w30 = aggregate(&conversations, now, now - Duration::days(30));
+
+    let pace_ratio = if w7.pace_tokens_per_active_day > 0.0 {
+        Some(((w_today.total_tokens as f64 / w7.pace_tokens_per_active_day) * 100.0).round() / 100.0)
+    } else {
+        None
+    };
+
+    let chosen = external_newer.or(focused_conv).or(latest_conv);
+    let active = chosen.and_then(|(conv, mtime_secs)| {
+        let last = conv.events.last()?;
+        let ctx = last.context;
         let bloat = if ctx >= 150_000 {
             "critico"
-        } else if ctx >= 100_000 {
+        } else if ctx >= 80_000 {
             "atencao"
         } else {
             "ok"
         };
-        ActiveConv {
-            title: e.title.clone(),
-            model: e.model.clone(),
-            tier: classify_tier(&e.model).into(),
+        Some(ActiveConv {
+            title: conv.title,
+            model: last.model.clone(),
+            tier: last.tier.clone(),
             context: ctx,
+            peak_context: conv.peak_context,
             bloat: bloat.into(),
-            updated_ago_s: (now - e.ts).num_seconds().max(0),
-        }
+            updated_ago_s: (now_secs - mtime_secs).max(0),
+        })
     });
 
     let mut alerts = Vec::new();
     if let Some(ref a) = active {
         if a.bloat == "critico" {
-            alerts.push(("err".into(), "Contexto acima de 150k — rode /compact".into()));
+            alerts.push((
+                "err".into(),
+                format!("Contexto crítico ({}) — rode /compact", fmt_tokens(a.context)),
+            ));
         } else if a.bloat == "atencao" {
-            alerts.push(("warn".into(), "Contexto acima de 100k — considere /compact".into()));
+            alerts.push((
+                "warn".into(),
+                format!("Contexto em {} — considere /compact", fmt_tokens(a.context)),
+            ));
         }
     }
+    if alerts.is_empty() {
+        if let Some(r) = pace_ratio {
+            if r >= 1.5 {
+                alerts.push(("warn".into(), format!("Ritmo hoje {:.1}x acima da média 7d", r)));
+            }
+        }
+    }
+    if alerts.is_empty() {
+        alerts.push((
+            "ok".into(),
+            format!("Cache em {:.1}% · Ritmo e modelos saudáveis", w7.cache_hit_pct),
+        ));
+    }
 
+    let mut windows = HashMap::new();
     windows.insert("5h".into(), w5);
     windows.insert("today".into(), w_today);
     windows.insert("7d".into(), w7);
     windows.insert("30d".into(), w30);
 
     Snapshot {
-        at: Local::now().format("%H:%M:%S").to_string(),
+        at: local_now.format("%H:%M:%S").to_string(),
+        scanned: target_files.len(),
         windows,
         pace_ratio,
         active,
@@ -334,28 +804,26 @@ fn set_mode(window: WebviewWindow, is_mini: bool) {
 }
 
 #[tauri::command]
-fn generate_pix(amount: f64) -> PixResponse {
-    let cfg = load_pix_config();
-    let payload = build_pix_payload(&cfg.pix_key, &cfg.merchant_name, &cfg.merchant_city, amount);
-    let svg_str = QrCode::new(payload.as_bytes())
-        .map(|code| code.render::<svg::Color>().min_dimensions(160, 160).build())
-        .unwrap_or_default();
-    PixResponse {
-        payload,
-        svg: svg_str,
-        merchant: cfg.merchant_name,
-    }
+fn open_url(which: String) {
+    let url = match which.as_str() {
+        "sponsor" => SPONSOR_URL.to_string(),
+        "issues" => format!(
+            "{}/issues/new?template=bug_report.yml&version=v{}+%28Desktop%29&os={}+{}",
+            GITHUB_URL,
+            APP_VERSION,
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
+        _ => GITHUB_URL.to_string(),
+    };
+    let _ = open::that(url);
 }
 
 #[tauri::command]
-fn open_url(which: String) {
-    let cfg = load_pix_config();
-    let url = if which == "issues" {
-        cfg.issues_url
-    } else {
-        cfg.github_url
-    };
-    let _ = open::that(url);
+fn open_logs() {
+    let dir = get_log_dir();
+    let _ = fs::create_dir_all(&dir);
+    let _ = open::that(&dir);
 }
 
 #[tauri::command]
@@ -365,6 +833,7 @@ fn close_app(window: WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    install_panic_hook();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_init_state,
@@ -372,8 +841,8 @@ pub fn run() {
             set_theme,
             set_on_top,
             set_mode,
-            generate_pix,
             open_url,
+            open_logs,
             close_app
         ])
         .run(tauri::generate_context!())
