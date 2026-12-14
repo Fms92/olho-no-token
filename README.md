@@ -13,7 +13,7 @@
   - **Claude Code** (`~/.claude/projects/**/*.jsonl`)
   - *Roadmap*: Codex CLI, Cursor e APIs (Grok/OpenAI/Anthropic).
 - **4 janelas de tempo**: `5h`, `Hoje`, `7d` e `30d`.
-- **Modo Mini Pílula & Expandido**: fica sempre no topo sem atrapalhar o código.
+- **Modo Compacto (Olli) & Expandido**: fica sempre no topo sem atrapalhar o código, com o mascote **Olli** reagindo ao nível do seu contexto.
 - **Alertas de contexto**: avisa quando uma conversa está inflada (`[CRIME DE CONTEXTO]`) para você rodar `/compact`.
 - **Privacidade & diagnóstico local**: 100% offline, sem telemetria. Em caso de falha, grava um log local sanitizado em `%LOCALAPPDATA%\OlhoNoToken\logs\crash.log` (sem conteúdo de prompts).
 - **Landing page inclusa**: pronta em `site/index.html` para publicar no GitHub Pages.
