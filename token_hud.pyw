@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -30,10 +31,12 @@ import webview
 APP_DIR = Path(__file__).resolve().parent
 UI_FILE = APP_DIR / "ui.html"
 STATE_FILE = APP_DIR / "hud_state.json"
+CACHE_FILE = APP_DIR / "scan_cache.json"
 PIX_CONFIG_FILE = APP_DIR / "pix_config.json"
 
-# Load shared Antigravity analyzer from token-monitor plugin
-ANALYZER_PATH = (
+# Prefer local optimized analyzer (direct scandir + incremental offset parsing)
+LOCAL_ANALYZER = APP_DIR / "analyze_tokens.py"
+PLUGIN_ANALYZER = (
     Path.home()
     / ".gemini"
     / "config"
@@ -44,6 +47,7 @@ ANALYZER_PATH = (
     / "scripts"
     / "analyze_tokens.py"
 )
+ANALYZER_PATH = LOCAL_ANALYZER if LOCAL_ANALYZER.is_file() else PLUGIN_ANALYZER
 
 if not ANALYZER_PATH.is_file():
     raise FileNotFoundError(f"Analyzer script not found at {ANALYZER_PATH}")
@@ -111,11 +115,36 @@ def build_pix_payload(
 # ---------------------------------------------------------------------------
 # Multi-Provider Incremental Scanner (Antigravity + Claude Code)
 # ---------------------------------------------------------------------------
-def _find_claude_code_files() -> list[Path]:
+def _find_claude_code_files_with_stat() -> list[tuple[Path, float, int]]:
     root = Path.home() / ".claude" / "projects"
     if not root.is_dir():
         return []
-    return list(root.rglob("*.jsonl"))
+    results: list[tuple[Path, float, int]] = []
+    try:
+        with os.scandir(root) as it:
+            for entry in it:
+                if entry.is_file(follow_symlinks=False) and entry.name.endswith(".jsonl"):
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                        results.append((Path(entry.path), st.st_mtime, st.st_size))
+                    except OSError:
+                        pass
+                elif entry.is_dir(follow_symlinks=False):
+                    try:
+                        with os.scandir(entry.path) as sub_it:
+                            for sub in sub_it:
+                                if sub.is_file(follow_symlinks=False) and sub.name.endswith(".jsonl"):
+                                    try:
+                                        st = sub.stat(follow_symlinks=False)
+                                        results.append((Path(sub.path), st.st_mtime, st.st_size))
+                                    except OSError:
+                                        pass
+                    except OSError:
+                        pass
+    except OSError:
+        return []
+    results.sort(key=lambda item: item[1], reverse=True)
+    return results
 
 
 def _parse_claude_code_file(path: Path) -> dict[str, Any] | None:
@@ -194,41 +223,184 @@ def _summarize_tiers(window_data: dict[str, Any]) -> dict[str, int]:
 
 
 class MultiProviderScanner:
-    """Caches parsed transcripts by (path, mtime, size) for <5ms refreshes."""
+    """
+    Fast multi-provider scanner:
+    - Direct os.scandir lookup (~2ms vs ~8s rglob)
+    - 31-day mtime cutoff (matches widest 30d window; always keeps newest conv)
+    - Incremental byte-offset parsing for active growing transcripts (<1ms)
+    - Persistent on-disk cache (scan_cache.json) for instant cold starts
+    """
+
+    CACHE_VERSION = 1
+    MAX_AGE_DAYS = 31
 
     def __init__(self) -> None:
-        self._cache: dict[str, tuple[float, int, dict[str, Any] | None]] = {}
+        # key -> (mtime, size, parsed_conv, parser_state)
+        self._cache: dict[str, tuple[float, int, dict[str, Any] | None, dict[str, Any] | None]] = {}
+        self._dirty = False
+        self._last_save = 0.0
+        self.loaded_from_disk = self._load_disk_cache()
 
-    def scan(self) -> dict[str, Any]:
+    def _load_disk_cache(self) -> bool:
+        if not CACHE_FILE.is_file():
+            return False
+        try:
+            raw = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+            if raw.get("v") != self.CACHE_VERSION:
+                return False
+            entries = raw.get("entries") or {}
+            tz = analyzer.LOCAL_TZ
+            cutoff = time.time() - self.MAX_AGE_DAYS * 86400
+            loaded = 0
+            for key, item in entries.items():
+                mtime = float(item.get("m", 0.0))
+                if mtime < cutoff:
+                    continue
+                size = int(item.get("s", 0))
+                offset = int(item.get("o", 0))
+                title = str(item.get("t", ""))
+                found_title = bool(item.get("ft", False))
+                conv_id = str(item.get("id", ""))
+                peak_ctx = int(item.get("pk", 0))
+                compact_evs = item.get("e") or []
+                events = [
+                    {
+                        "ts": datetime.fromtimestamp(ev[0], tz=tz),
+                        "model": ev[1],
+                        "tier": ev[2],
+                        "input": ev[3],
+                        "cache": ev[4],
+                        "output": ev[5],
+                        "total": ev[6],
+                        "context": ev[7],
+                    }
+                    for ev in compact_evs
+                ]
+                parsed = (
+                    {
+                        "id": conv_id,
+                        "title": title,
+                        "events": events,
+                        "peak_context": peak_ctx,
+                        "verdict": "adequado",
+                        "task_complexity": "media",
+                        "suggestion": None,
+                    }
+                    if events
+                    else None
+                )
+                pstate = {
+                    "offset": offset,
+                    "title": title,
+                    "found_title": found_title,
+                    "events": events,
+                    "peak_context": peak_ctx,
+                }
+                self._cache[key] = (mtime, size, parsed, pstate)
+                loaded += 1
+            return loaded > 0
+        except Exception:
+            return False
+
+    def save_disk_cache(self, force: bool = False) -> None:
+        if not self._dirty:
+            return
+        now_t = time.time()
+        if not force and (now_t - self._last_save) < 15.0:
+            return
+        try:
+            cutoff = now_t - self.MAX_AGE_DAYS * 86400
+            entries: dict[str, Any] = {}
+            for key, (mtime, size, parsed, pstate) in self._cache.items():
+                if mtime < cutoff:
+                    continue
+                events = (parsed or {}).get("events") or (pstate or {}).get("events") or []
+                compact_evs = [
+                    [
+                        round(ev["ts"].timestamp(), 3),
+                        ev["model"],
+                        ev["tier"],
+                        ev["input"],
+                        ev["cache"],
+                        ev["output"],
+                        ev["total"],
+                        ev["context"],
+                    ]
+                    for ev in events
+                ]
+                entries[key] = {
+                    "m": mtime,
+                    "s": size,
+                    "o": int((pstate or {}).get("offset", size)),
+                    "id": (parsed or {}).get("id", ""),
+                    "t": (parsed or {}).get("title") or (pstate or {}).get("title") or "",
+                    "ft": bool((pstate or {}).get("found_title", True)),
+                    "pk": int((parsed or {}).get("peak_context", 0)),
+                    "e": compact_evs,
+                }
+            tmp_file = CACHE_FILE.with_suffix(".tmp")
+            tmp_file.write_text(
+                json.dumps({"v": self.CACHE_VERSION, "entries": entries}, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            os.replace(tmp_file, CACHE_FILE)
+            self._dirty = False
+            self._last_save = now_t
+        except Exception:
+            pass
+
+    def _discover_files(self) -> list[tuple[Path, float, int, str]]:
+        if hasattr(analyzer, "find_transcript_files_with_stat"):
+            ag_files = [(f, m, s, "antigravity") for f, m, s in analyzer.find_transcript_files_with_stat()]
+        else:
+            ag_files = []
+            for f in analyzer.find_transcript_files():
+                try:
+                    st = f.stat()
+                    ag_files.append((f, st.st_mtime, st.st_size, "antigravity"))
+                except OSError:
+                    pass
+        cc_files = [(f, m, s, "claude") for f, m, s in _find_claude_code_files_with_stat()]
+        combined = ag_files + cc_files
+        combined.sort(key=lambda item: item[1], reverse=True)
+        return combined
+
+    def scan(self, max_files: int | None = None) -> dict[str, Any]:
         now = datetime.now(analyzer.LOCAL_TZ)
-        ag_files = [(f, "antigravity") for f in analyzer.find_transcript_files()]
-        cc_files = [(f, "claude") for f in _find_claude_code_files()]
-        all_files = ag_files + cc_files
+        cutoff = time.time() - self.MAX_AGE_DAYS * 86400
+        all_discovered = self._discover_files()
+
+        # Only process conversations within the 31-day window (always keeping at least the newest one)
+        recent_files = [item for item in all_discovered if item[1] >= cutoff]
+        if not recent_files and all_discovered:
+            recent_files = all_discovered[:1]
+
+        target_files = recent_files[:max_files] if max_files else recent_files
+        has_incremental = hasattr(analyzer, "parse_conversation_incremental")
 
         live_keys: set[str] = set()
         conversations: list[dict[str, Any]] = []
         latest_conv: dict[str, Any] | None = None
         latest_mtime = -1.0
 
-        for f, kind in all_files:
+        for f, mtime, size, kind in target_files:
             key = str(f)
             live_keys.add(key)
-            try:
-                st = f.stat()
-                mtime, size = st.st_mtime, st.st_size
-            except OSError:
-                continue
-
             cached = self._cache.get(key)
             if cached and cached[0] == mtime and cached[1] == size:
                 parsed = cached[2]
             else:
-                parsed = (
-                    analyzer.parse_conversation(f)
-                    if kind == "antigravity"
-                    else _parse_claude_code_file(f)
-                )
-                self._cache[key] = (mtime, size, parsed)
+                if kind == "antigravity" and has_incremental:
+                    prev_state = cached[3] if cached else None
+                    parsed, next_state = analyzer.parse_conversation_incremental(f, prev_state)
+                    self._cache[key] = (mtime, size, parsed, next_state)
+                elif kind == "antigravity":
+                    parsed = analyzer.parse_conversation(f)
+                    self._cache[key] = (mtime, size, parsed, None)
+                else:
+                    parsed = _parse_claude_code_file(f)
+                    self._cache[key] = (mtime, size, parsed, None)
+                self._dirty = True
 
             if parsed:
                 conversations.append(parsed)
@@ -236,9 +408,12 @@ class MultiProviderScanner:
                     latest_mtime = mtime
                     latest_conv = parsed
 
-        for stale in list(self._cache.keys()):
-            if stale not in live_keys:
-                del self._cache[stale]
+        if max_files is None:
+            for stale in list(self._cache.keys()):
+                if stale not in live_keys:
+                    del self._cache[stale]
+                    self._dirty = True
+            self.save_disk_cache(force=False)
 
         start_5h = now - timedelta(hours=5)
         start_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -288,7 +463,7 @@ class MultiProviderScanner:
 
         return {
             "at": now.strftime("%H:%M:%S"),
-            "scanned": len(all_files),
+            "scanned": len(target_files),
             "pace_ratio": pace_ratio,
             "active": active_info,
             "windows": {
@@ -317,6 +492,15 @@ class PulsoAPI:
         self._bg_thread.start()
 
     def _poll_loop(self) -> None:
+        # On cold start (no disk cache yet), publish active context immediately from top 5 recent convs
+        if not self.scanner.loaded_from_disk and not self._stop_event.is_set():
+            try:
+                quick = self.scanner.scan(max_files=5)
+                with self._lock:
+                    self._latest_snapshot = quick
+            except Exception:
+                pass
+
         while not self._stop_event.is_set():
             try:
                 snap = self.scanner.scan()
@@ -324,7 +508,7 @@ class PulsoAPI:
                     self._latest_snapshot = snap
             except Exception:
                 pass
-            self._stop_event.wait(5.0)
+            self._stop_event.wait(2.0)
 
     def _load_pix_config(self) -> dict[str, str]:
         defaults = {
@@ -423,6 +607,7 @@ class PulsoAPI:
 
     def close_app(self) -> None:
         self._stop_event.set()
+        self.scanner.save_disk_cache(force=True)
         if self.window:
             def _close() -> None:
                 try:

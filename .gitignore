@@ -8,6 +8,7 @@ env/
 
 # Local runtime state & Windows shortcuts
 hud_state.json
+scan_cache.json
 *.lnk
 
 # Node & Rust / Tauri
