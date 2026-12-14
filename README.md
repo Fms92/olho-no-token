@@ -42,22 +42,6 @@ pythonw token_hud.pyw
 
 ---
 
-## ⚙️ Configurar sua chave PIX
-
-Edite [pix_config.json](pix_config.json):
-
-```json
-{
-  "pix_key": "sua-chave-pix@exemplo.com",
-  "merchant_name": "OLHO NO TOKEN",
-  "merchant_city": "SAO PAULO",
-  "github_url": "https://github.com/Fms92/olho-no-token",
-  "issues_url": "https://github.com/Fms92/olho-no-token/issues"
-}
-```
-
----
-
 ## 🗺️ Roadmap
 
 - [x] `v0.1.0` — HUD inicial + leitura local do Antigravity
