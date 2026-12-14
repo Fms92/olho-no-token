@@ -716,9 +716,10 @@ def main() -> None:
     is_mini = bool(state.get("mini", False))
     width, height = (216, 226) if is_mini else (390, 650)
 
+    init_theme = str(state.get("theme", "dark"))
     win = webview.create_window(
         title="Olho No Token",
-        url=f"http://127.0.0.1:{port}/",
+        url=f"http://127.0.0.1:{port}/?mini={1 if is_mini else 0}&theme={urllib.parse.quote(init_theme)}",
         js_api=api,
         width=width,
         height=height,
