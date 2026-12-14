@@ -31,7 +31,6 @@ import webview
 APP_DIR = Path(__file__).resolve().parent
 UI_FILE = APP_DIR / "ui.html"
 STATE_FILE = APP_DIR / "hud_state.json"
-CACHE_FILE = APP_DIR / "scan_cache.json"
 PIX_CONFIG_FILE = APP_DIR / "pix_config.json"
 
 # Prefer local optimized analyzer (direct scandir + incremental offset parsing)
@@ -224,137 +223,19 @@ def _summarize_tiers(window_data: dict[str, Any]) -> dict[str, int]:
 
 class MultiProviderScanner:
     """
-    Fast multi-provider scanner:
+    Fast, zero-disk-write multi-provider scanner:
     - Direct os.scandir lookup (~2ms vs ~8s rglob)
-    - 31-day mtime cutoff (matches widest 30d window; always keeps newest conv)
-    - Incremental byte-offset parsing for active growing transcripts (<1ms)
-    - Persistent on-disk cache (scan_cache.json) for instant cold starts
+    - 31-day mtime cutoff (matches widest 30d window; always keeps focused/newest conv)
+    - Incremental byte-offset parsing in memory for active transcripts (<1ms)
+    - Antigravity annotations/*.pbtxt focus tracking (<1ms warm)
     """
 
-    CACHE_VERSION = 1
     MAX_AGE_DAYS = 31
 
     def __init__(self) -> None:
         # key -> (mtime, size, parsed_conv, parser_state)
         self._cache: dict[str, tuple[float, int, dict[str, Any] | None, dict[str, Any] | None]] = {}
         self._ann_cache: dict[str, tuple[int, dict[str, Any]]] = {}
-        self._dirty = False
-        self._last_save = 0.0
-        self.loaded_from_disk = self._load_disk_cache()
-
-    def _load_disk_cache(self) -> bool:
-        if not CACHE_FILE.is_file():
-            return False
-        try:
-            raw = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
-            if raw.get("v") != self.CACHE_VERSION:
-                return False
-            entries = raw.get("entries") or {}
-            tz = analyzer.LOCAL_TZ
-            cutoff = time.time() - self.MAX_AGE_DAYS * 86400
-            loaded = 0
-            for key, item in entries.items():
-                mtime = float(item.get("m", 0.0))
-                if mtime < cutoff:
-                    continue
-                size = int(item.get("s", 0))
-                offset = int(item.get("o", 0))
-                title = str(item.get("t", ""))
-                found_title = bool(item.get("ft", False))
-                conv_id = str(item.get("id", ""))
-                full_id = str(item.get("fid", ""))
-                if not full_id and conv_id.startswith("ag:"):
-                    p_obj = Path(key)
-                    full_id = p_obj.parent.parent.parent.name if p_obj.parent.name == "logs" else p_obj.parent.name
-                peak_ctx = int(item.get("pk", 0))
-                compact_evs = item.get("e") or []
-                events = [
-                    {
-                        "ts": datetime.fromtimestamp(ev[0], tz=tz),
-                        "model": ev[1],
-                        "tier": ev[2],
-                        "input": ev[3],
-                        "cache": ev[4],
-                        "output": ev[5],
-                        "total": ev[6],
-                        "context": ev[7],
-                    }
-                    for ev in compact_evs
-                ]
-                parsed = (
-                    {
-                        "id": conv_id,
-                        "full_id": full_id,
-                        "title": title,
-                        "events": events,
-                        "peak_context": peak_ctx,
-                        "verdict": "adequado",
-                        "task_complexity": "media",
-                        "suggestion": None,
-                    }
-                    if events
-                    else None
-                )
-                pstate = {
-                    "offset": offset,
-                    "title": title,
-                    "found_title": found_title,
-                    "events": events,
-                    "peak_context": peak_ctx,
-                }
-                self._cache[key] = (mtime, size, parsed, pstate)
-                loaded += 1
-            return loaded > 0
-        except Exception:
-            return False
-
-    def save_disk_cache(self, force: bool = False) -> None:
-        if not self._dirty:
-            return
-        now_t = time.time()
-        if not force and (now_t - self._last_save) < 15.0:
-            return
-        try:
-            cutoff = now_t - self.MAX_AGE_DAYS * 86400
-            entries: dict[str, Any] = {}
-            for key, (mtime, size, parsed, pstate) in self._cache.items():
-                if mtime < cutoff:
-                    continue
-                events = (parsed or {}).get("events") or (pstate or {}).get("events") or []
-                compact_evs = [
-                    [
-                        round(ev["ts"].timestamp(), 3),
-                        ev["model"],
-                        ev["tier"],
-                        ev["input"],
-                        ev["cache"],
-                        ev["output"],
-                        ev["total"],
-                        ev["context"],
-                    ]
-                    for ev in events
-                ]
-                entries[key] = {
-                    "m": mtime,
-                    "s": size,
-                    "o": int((pstate or {}).get("offset", size)),
-                    "id": (parsed or {}).get("id", ""),
-                    "fid": (parsed or {}).get("full_id", ""),
-                    "t": (parsed or {}).get("title") or (pstate or {}).get("title") or "",
-                    "ft": bool((pstate or {}).get("found_title", True)),
-                    "pk": int((parsed or {}).get("peak_context", 0)),
-                    "e": compact_evs,
-                }
-            tmp_file = CACHE_FILE.with_suffix(".tmp")
-            tmp_file.write_text(
-                json.dumps({"v": self.CACHE_VERSION, "entries": entries}, separators=(",", ":")),
-                encoding="utf-8",
-            )
-            os.replace(tmp_file, CACHE_FILE)
-            self._dirty = False
-            self._last_save = now_t
-        except Exception:
-            pass
 
     def _discover_files(self) -> list[tuple[Path, float, int, str]]:
         if hasattr(analyzer, "find_transcript_files_with_stat"):
@@ -449,7 +330,6 @@ class MultiProviderScanner:
                 else:
                     parsed = _parse_claude_code_file(f)
                     self._cache[key] = (mtime, size, parsed, None)
-                self._dirty = True
 
             if parsed:
                 cid = self._ag_conv_id(f) if kind == "antigravity" else ""
@@ -477,8 +357,6 @@ class MultiProviderScanner:
             for stale in list(self._cache.keys()):
                 if stale not in live_keys:
                     del self._cache[stale]
-                    self._dirty = True
-            self.save_disk_cache(force=False)
 
         start_5h = now - timedelta(hours=5)
         start_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -560,12 +438,11 @@ class PulsoAPI:
         self._lock = threading.Lock()
         self._latest_snapshot: dict[str, Any] | None = None
         self._stop_event = threading.Event()
-        self._bg_thread = threading.Thread(target=self._poll_loop, daemon=True)
-        self._bg_thread.start()
 
-    def _poll_loop(self) -> None:
-        # On cold start (no disk cache yet), publish active context immediately from top 5 recent convs
-        if not self.scanner.loaded_from_disk and not self._stop_event.is_set():
+    def start_polling(self) -> None:
+        """Runs inside pywebview's post-init background thread (safe for WinForms/WebView2 STA)."""
+        # Publish active context immediately from top 5 recent convs
+        if not self._stop_event.is_set():
             try:
                 quick = self.scanner.scan(max_files=5)
                 with self._lock:
@@ -580,7 +457,7 @@ class PulsoAPI:
                     self._latest_snapshot = snap
             except Exception:
                 pass
-            self._stop_event.wait(1.0)
+            self._stop_event.wait(1.5)
 
     def _load_pix_config(self) -> dict[str, str]:
         defaults = {
@@ -679,7 +556,6 @@ class PulsoAPI:
 
     def close_app(self) -> None:
         self._stop_event.set()
-        self.scanner.save_disk_cache(force=True)
         if self.window:
             def _close() -> None:
                 try:
@@ -724,7 +600,7 @@ def main() -> None:
         background_color="#FFFFFF" if state.get("theme", "light") == "light" else "#111114",
     )
     api.window = win
-    webview.start(debug=False)
+    webview.start(func=api.start_polling, debug=False)
 
 
 if __name__ == "__main__":

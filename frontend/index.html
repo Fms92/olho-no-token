@@ -640,7 +640,7 @@
               <span>Sempre no topo</span>
               <div class="switch on" id="sw-ontop" onclick="toggleOnTop()"></div>
             </div>
-            <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 1s, sem telemetria e sem gastar tokens.</div>
+            <div style="font-size:11px;">Leitura 100% local (Antigravity + Claude Code) a cada 2s, sem telemetria e sem gastar tokens.</div>
           </div>
         </details>
 
@@ -873,7 +873,12 @@
     document.getElementById('t-pesado').textContent = Math.round(((tiers.pesado || 0) / totalCalls) * 100) + '%';
   }
 
+  let refreshing = false;
+  let pollTimer = null;
+
   async function refresh() {
+    if (refreshing) return false;
+    refreshing = true;
     try {
       const data = await bridge.call('get_snapshot');
       if (data) {
@@ -881,7 +886,13 @@
         return true;
       }
     } catch (e) { console.error(e); }
+    finally { refreshing = false; }
     return false;
+  }
+
+  async function pollLoop() {
+    const gotData = await refresh();
+    pollTimer = setTimeout(pollLoop, gotData ? 2000 : 500);
   }
 
   async function boot() {
@@ -894,13 +905,7 @@
       state.mini = true;
       document.body.classList.add('mini');
     }
-    const gotFirst = await refresh();
-    if (!gotFirst) {
-      const fastPoll = setInterval(async () => {
-        if (await refresh()) clearInterval(fastPoll);
-      }, 300);
-    }
-    setInterval(refresh, 1000);
+    pollLoop();
   }
 
   window.addEventListener('pywebviewready', boot);
