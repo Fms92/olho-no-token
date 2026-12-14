@@ -2,8 +2,6 @@
 
 > Monitor flutuante de consumo de tokens de IA para Windows, **100% local** e com **0 tokens de LLM gastos** para atualizar.
 
-Estética **Teletela 1984** (modo escuro padrão) + **Dossiê #1984** (modo claro em papel de arquivo).
-
 ---
 
 ## ✨ Recursos (`v0.3.0`)
@@ -46,7 +44,7 @@ pythonw token_hud.pyw
 ## 🗺️ Roadmap
 
 - [x] `v0.1.0` — HUD inicial + leitura local do Antigravity
-- [x] `v0.2.0` — Identidade **Teletela 1984 / Dossiê**, suporte ao Claude Code, PIX local e Landing Page (`site/index.html`)
+- [x] `v0.2.0` — Modo Escuro/Claro, suporte ao Claude Code e Landing Page (`site/index.html`)
 - [ ] `v0.3.0` — Migração para **Tauri v2 (Rust)** (executável leve de ~5 MB, bandeja do sistema e releases via GitHub Actions)
 - [ ] `v0.4.0` — Suporte a Codex CLI, Cursor e estimativa de custo por modelo
 
@@ -65,4 +63,4 @@ Se o projeto te ajuda no dia a dia, você pode deixar uma **★ estrela no repos
 Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais detalhes.
 
 ---
-<sub>MINISTÉRIO DA ECONOMIA DE TOKENS · 1984</sub>
+<sub>OLHO NO TOKEN · 100% LOCAL · LICENÇA MIT</sub>
