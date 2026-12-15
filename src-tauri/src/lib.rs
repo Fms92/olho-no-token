@@ -388,8 +388,43 @@ fn discover_files(home: &Path) -> Vec<DiscoveredFile> {
         }
     }
 
+    // Codex CLI: ~/.codex/sessions/**/*.jsonl
+    let codex_root = home.join(".codex").join("sessions");
+    collect_jsonl_files(&codex_root, 4, "codex", &mut out);
+
+    // Cursor Agent/CLI: ~/.cursor/projects/**/*.jsonl
+    let cursor_root = home.join(".cursor").join("projects");
+    collect_jsonl_files(&cursor_root, 3, "cursor", &mut out);
+
     out.sort_by(|a, b| b.mtime_ns.cmp(&a.mtime_ns));
     out
+}
+
+fn collect_jsonl_files(dir: &Path, depth: usize, kind: &'static str, out: &mut Vec<DiscoveredFile>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            if p.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                if let Ok(meta) = fs::metadata(&p) {
+                    if let Ok(mod_t) = meta.modified() {
+                        out.push(DiscoveredFile {
+                            path: p,
+                            mtime_secs: sys_time_to_secs(mod_t),
+                            mtime_ns: sys_time_to_ns(mod_t),
+                            size: meta.len(),
+                            kind,
+                            conv_id: String::new(),
+                        });
+                    }
+                }
+            }
+        } else if p.is_dir() && depth > 1 {
+            collect_jsonl_files(&p, depth - 1, kind, out);
+        }
+    }
 }
 
 fn extract_user_title(content: &str, fallback: &str) -> String {
@@ -450,12 +485,13 @@ fn parse_transcript_file(item: &DiscoveredFile) -> Option<ParsedConv> {
             .collect()
     };
 
-    let mut title = if item.kind == "claude" {
-        format!("[Claude] {}", short_id)
-    } else {
-        format!("Conversa {}", short_id)
+    let mut title = match item.kind {
+        "claude" => format!("[Claude] {}", short_id),
+        "codex" => format!("[Codex] {}", short_id),
+        "cursor" => format!("[Cursor] {}", short_id),
+        _ => format!("Conversa {}", short_id),
     };
-    let mut found_title = item.kind == "claude";
+    let mut found_title = matches!(item.kind, "claude" | "codex" | "cursor");
     let mut events = Vec::new();
     let mut peak_context: u64 = 0;
 
