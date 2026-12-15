@@ -855,7 +855,7 @@
   .prompt-lab-tips .warn { color: var(--warn); }
   .prompt-lab-tips .ok { color: var(--phosphor); }
   .livepix-toast {
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -866,6 +866,9 @@
     margin-bottom: 8px;
     font-size: 11px;
     color: var(--ink);
+  }
+  .livepix-toast.visible {
+    display: flex;
   }
   .livepix-toast a {
     color: var(--phosphor);
@@ -946,7 +949,7 @@
   function dismissLivepixToast() {
     try { localStorage.setItem('olli_livepix_toast_dismissed', '1'); } catch (_) {}
     const t = document.getElementById('livepix-toast');
-    if (t) t.style.display = 'none';
+    if (t) t.classList.remove('visible');
   }
 
   (function checkLivepixMilestone() {
@@ -966,7 +969,7 @@
             const m = document.getElementById('livepix-toast-msg');
             if (t && m) {
               m.textContent = 'O Olli já estimou ~R$ ' + brl.toFixed(0) + ' de economia via cache! Pague um café?';
-              t.style.display = 'flex';
+              t.classList.add('visible');
             }
           }
         } catch (_) {}
@@ -1202,7 +1205,7 @@
           </div>
         </details>
 
-        <div id="livepix-toast" class="livepix-toast" style="display:none;">
+        <div id="livepix-toast" class="livepix-toast">
           <span id="livepix-toast-msg"></span>
           <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
             <a href="#" onclick="openExternal('sponsor');return false;" style="color:var(--phosphor);font-weight:700;text-decoration:none;">Apoiar</a>
@@ -1245,7 +1248,7 @@
           </button>
         </div>
 
-        <div class="ministry-footer">OLHO NO TOKEN · 100% LOCAL · v0.4.1</div>
+        <div class="ministry-footer">OLHO NO TOKEN · 100% LOCAL · v0.4.2</div>
       </div>
     </div>
   </div>
@@ -1938,7 +1941,7 @@
   function dismissLivepixToast() {
     try { localStorage.setItem('olli_livepix_toast_dismissed', '1'); } catch (_) {}
     const t = document.getElementById('livepix-toast');
-    if (t) t.style.display = 'none';
+    if (t) t.classList.remove('visible');
   }
 
   (function checkLivepixMilestone() {
@@ -1958,7 +1961,7 @@
             const m = document.getElementById('livepix-toast-msg');
             if (t && m) {
               m.textContent = 'O Olli já estimou ~R$ ' + brl.toFixed(0) + ' de economia via cache! Pague um café?';
-              t.style.display = 'flex';
+              t.classList.add('visible');
             }
           }
         } catch (_) {}
