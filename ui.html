@@ -231,7 +231,7 @@
     left: 50%;
     transform: translateX(-50%);
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 800;
     line-height: 1;
     padding: 3px 8px;
@@ -389,7 +389,7 @@
     border: 1px solid var(--border);
     background: var(--bg);
     color: var(--text);
-    font-size: 12px;
+    font-size: 13.5px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -822,6 +822,58 @@
     max-width: 92%; text-align: center;
   }
   .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  .prompt-lab-ta {
+    width: 100%;
+    min-height: 68px;
+    background: var(--bg-2);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 7px 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    resize: vertical;
+    outline: none;
+  }
+  .prompt-lab-ta:focus { border-color: var(--phosphor); }
+  .prompt-lab-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    margin: 6px 0;
+  }
+  .prompt-lab-tips {
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .prompt-lab-tips .warn { color: var(--warn); }
+  .prompt-lab-tips .ok { color: var(--phosphor); }
+  .livepix-toast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(0, 232, 143, 0.08);
+    border: 1px solid rgba(0, 232, 143, 0.28);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 11px;
+    color: var(--ink);
+  }
+  .livepix-toast button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 4px;
+  }
 </style>
 </head>
 <body>
@@ -830,6 +882,87 @@
     const p = new URLSearchParams(location.search);
     if (p.get('mini') === '1') document.body.classList.add('mini');
     if (p.get('theme')) document.documentElement.setAttribute('data-theme', p.get('theme'));
+  })();
+  function analyzePromptLocal() {
+    const el = document.getElementById('prompt-lab-input');
+    const tokEl = document.getElementById('prompt-lab-tokens');
+    const scoreEl = document.getElementById('prompt-lab-score');
+    const tipsEl = document.getElementById('prompt-lab-tips');
+    if (!el || !tokEl || !scoreEl || !tipsEl) return;
+    const text = el.value.trim();
+    if (!text) {
+      tokEl.textContent = '~0 tokens';
+      scoreEl.textContent = 'Aguardando texto';
+      tipsEl.innerHTML = '';
+      return;
+    }
+    const estTokens = Math.max(1, Math.round(text.length / 4));
+    tokEl.textContent = '~' + estTokens + ' tokens';
+    const tips = [];
+    let score = 100;
+    const hasFileOrCode = /(\.[a-z]{1,5}\b|```|linha\s*\d+|line\s*\d+|#[Ll]\d+)/i.test(text);
+    const isVague = /^(arruma|conserta|fix|nao funciona|não funciona|erro|ajuda)\b/i.test(text) || text.split(/\s+/).length < 8;
+    if (isVague && !hasFileOrCode) {
+      score -= 35;
+      tips.push('<div class="warn">• Falta contexto: cite o arquivo, linha ou erro exato.</div>');
+    }
+    if (!/(não invente|cite apenas|apenas arquivos|se não tiver certeza|step|passo)/i.test(text) && text.length > 40) {
+      score -= 15;
+      tips.push('<div class="warn">• Risco de alucinação: adicione trava para citar apenas arquivos lidos.</div>');
+    }
+    if (estTokens > 600) {
+      score -= 15;
+      tips.push('<div class="warn">• Prompt longo (~' + estTokens + ' tok): considere enviar só o trecho relevante.</div>');
+    }
+    if (!tips.length) {
+      tips.push('<div class="ok">• Prompt objetivo e com bom contexto!</div>');
+    }
+    scoreEl.textContent = 'Score: ' + Math.max(10, score) + '/100';
+    tipsEl.innerHTML = tips.join('');
+  }
+
+  function copyCompactPrompt() {
+    const el = document.getElementById('prompt-lab-input');
+    if (!el || !el.value.trim()) return;
+    const cleaned = el.value.trim().replace(/\n{3,}/g, '\n\n');
+    const out = cleaned + '\n\n[Restrições: cite apenas arquivos e símbolos que você leu; se faltar contexto, pergunte antes de assumir.]';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(out).then(() => {
+        const scoreEl = document.getElementById('prompt-lab-score');
+        if (scoreEl) scoreEl.textContent = 'Copiado!';
+      });
+    }
+  }
+
+  function dismissLivepixToast() {
+    try { localStorage.setItem('olli_livepix_toast_dismissed', '1'); } catch (_) {}
+    const t = document.getElementById('livepix-toast');
+    if (t) t.style.display = 'none';
+  }
+
+  (function checkLivepixMilestone() {
+    try {
+      if (localStorage.getItem('olli_livepix_toast_dismissed') === '1') return;
+    } catch (_) {}
+    const origApply = window.applySnapshot;
+    if (typeof origApply === 'function') {
+      window.applySnapshot = function(d) {
+        origApply(d);
+        try {
+          if (localStorage.getItem('olli_livepix_toast_dismissed') === '1') return;
+          const usd = d && d.windows && d.windows['7d'] ? (d.windows['7d'].cache_savings_usd || 0) : 0;
+          const brl = usd * 5.8;
+          if (brl >= 50) {
+            const t = document.getElementById('livepix-toast');
+            const m = document.getElementById('livepix-toast-msg');
+            if (t && m) {
+              m.textContent = 'O Olli já estimou ~R$ ' + brl.toFixed(0) + ' de economia via cache! Pague um café?';
+              t.style.display = 'flex';
+            }
+          }
+        } catch (_) {}
+      };
+    }
   })();
 </script>
 
@@ -890,7 +1023,7 @@
       </div>
       <div class="top-actions">
         <button class="icon-btn" id="theme-btn" title="Alternar tema" onclick="toggleTheme()"></button>
-        <button class="btn-signal" title="Apoiar o projeto no GitHub" onclick="openExternal('sponsor')">
+        <button class="btn-signal" title="Apoiar o projeto via LivePix" onclick="openExternal('sponsor')">
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
           <span>Apoiar</span>
         </button>
@@ -1056,6 +1189,29 @@
             <button class="btn-outline" style="margin-top:2px;" onclick="openLogs()">
               <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
               <span>Abrir pasta de logs locais</span>
+            </button>
+          </div>
+        </details>
+
+        <div id="livepix-toast" class="livepix-toast" style="display:none;">
+          <span id="livepix-toast-msg"></span>
+          <span style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <a href="#" onclick="openExternal('sponsor');return false;" style="color:var(--phosphor);font-weight:700;text-decoration:none;">Apoiar</a>
+            <button onclick="dismissLivepixToast()" title="Dispensar">×</button>
+          </span>
+        </div>
+
+        <details class="acc">
+          <summary>Prompt Lab · 0 tokens</summary>
+          <div class="acc-body">
+            <textarea id="prompt-lab-input" class="prompt-lab-ta" placeholder="Cole seu prompt aqui para checar contexto, risco de alucinação e tokens (100% local)..." oninput="analyzePromptLocal()"></textarea>
+            <div class="prompt-lab-meta">
+              <span id="prompt-lab-tokens">~0 tokens</span>
+              <span id="prompt-lab-score">Aguardando texto</span>
+            </div>
+            <div id="prompt-lab-tips" class="prompt-lab-tips"></div>
+            <button class="btn-outline" style="width:100%;" onclick="copyCompactPrompt()">
+              <span>Compactar &amp; Copiar com travas anti-alucinação</span>
             </button>
           </div>
         </details>
@@ -1719,6 +1875,87 @@
   window.addEventListener('DOMContentLoaded', () => {
     if (bridge.isTauri()) boot();
   });
+  function analyzePromptLocal() {
+    const el = document.getElementById('prompt-lab-input');
+    const tokEl = document.getElementById('prompt-lab-tokens');
+    const scoreEl = document.getElementById('prompt-lab-score');
+    const tipsEl = document.getElementById('prompt-lab-tips');
+    if (!el || !tokEl || !scoreEl || !tipsEl) return;
+    const text = el.value.trim();
+    if (!text) {
+      tokEl.textContent = '~0 tokens';
+      scoreEl.textContent = 'Aguardando texto';
+      tipsEl.innerHTML = '';
+      return;
+    }
+    const estTokens = Math.max(1, Math.round(text.length / 4));
+    tokEl.textContent = '~' + estTokens + ' tokens';
+    const tips = [];
+    let score = 100;
+    const hasFileOrCode = /(\.[a-z]{1,5}\b|```|linha\s*\d+|line\s*\d+|#[Ll]\d+)/i.test(text);
+    const isVague = /^(arruma|conserta|fix|nao funciona|não funciona|erro|ajuda)\b/i.test(text) || text.split(/\s+/).length < 8;
+    if (isVague && !hasFileOrCode) {
+      score -= 35;
+      tips.push('<div class="warn">• Falta contexto: cite o arquivo, linha ou erro exato.</div>');
+    }
+    if (!/(não invente|cite apenas|apenas arquivos|se não tiver certeza|step|passo)/i.test(text) && text.length > 40) {
+      score -= 15;
+      tips.push('<div class="warn">• Risco de alucinação: adicione trava para citar apenas arquivos lidos.</div>');
+    }
+    if (estTokens > 600) {
+      score -= 15;
+      tips.push('<div class="warn">• Prompt longo (~' + estTokens + ' tok): considere enviar só o trecho relevante.</div>');
+    }
+    if (!tips.length) {
+      tips.push('<div class="ok">• Prompt objetivo e com bom contexto!</div>');
+    }
+    scoreEl.textContent = 'Score: ' + Math.max(10, score) + '/100';
+    tipsEl.innerHTML = tips.join('');
+  }
+
+  function copyCompactPrompt() {
+    const el = document.getElementById('prompt-lab-input');
+    if (!el || !el.value.trim()) return;
+    const cleaned = el.value.trim().replace(/\n{3,}/g, '\n\n');
+    const out = cleaned + '\n\n[Restrições: cite apenas arquivos e símbolos que você leu; se faltar contexto, pergunte antes de assumir.]';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(out).then(() => {
+        const scoreEl = document.getElementById('prompt-lab-score');
+        if (scoreEl) scoreEl.textContent = 'Copiado!';
+      });
+    }
+  }
+
+  function dismissLivepixToast() {
+    try { localStorage.setItem('olli_livepix_toast_dismissed', '1'); } catch (_) {}
+    const t = document.getElementById('livepix-toast');
+    if (t) t.style.display = 'none';
+  }
+
+  (function checkLivepixMilestone() {
+    try {
+      if (localStorage.getItem('olli_livepix_toast_dismissed') === '1') return;
+    } catch (_) {}
+    const origApply = window.applySnapshot;
+    if (typeof origApply === 'function') {
+      window.applySnapshot = function(d) {
+        origApply(d);
+        try {
+          if (localStorage.getItem('olli_livepix_toast_dismissed') === '1') return;
+          const usd = d && d.windows && d.windows['7d'] ? (d.windows['7d'].cache_savings_usd || 0) : 0;
+          const brl = usd * 5.8;
+          if (brl >= 50) {
+            const t = document.getElementById('livepix-toast');
+            const m = document.getElementById('livepix-toast-msg');
+            if (t && m) {
+              m.textContent = 'O Olli já estimou ~R$ ' + brl.toFixed(0) + ' de economia via cache! Pague um café?';
+              t.style.display = 'flex';
+            }
+          }
+        } catch (_) {}
+      };
+    }
+  })();
 </script>
 </body>
 </html>

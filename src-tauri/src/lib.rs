@@ -17,11 +17,50 @@ const MAX_AGE_SECS: i64 = 31 * 86_400;
 const MAX_LOG_BYTES: u64 = 512 * 1024;
 
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
 struct InitState {
     theme: String,
     on_top: bool,
     mini: bool,
     sound: bool,
+}
+
+impl Default for InitState {
+    fn default() -> Self {
+        Self {
+            theme: "dark".into(),
+            on_top: true,
+            mini: false,
+            sound: false,
+        }
+    }
+}
+
+fn get_state_path() -> PathBuf {
+    if let Some(local) = dirs::data_local_dir() {
+        return local.join("OlhoNoToken").join("hud_state.json");
+    }
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".olho-no-token")
+        .join("hud_state.json")
+}
+
+fn load_hud_state() -> InitState {
+    let path = get_state_path();
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<InitState>(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_hud_state(state: &InitState) -> Result<(), String> {
+    let path = get_state_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create_dir_all: {e}"))?;
+    }
+    let json = serde_json::to_string_pretty(state).map_err(|e| format!("serialize: {e}"))?;
+    fs::write(path, json).map_err(|e| format!("write: {e}"))
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -567,16 +606,17 @@ fn fmt_tokens(n: u64) -> String {
 
 #[tauri::command]
 fn get_init_state() -> InitState {
-    InitState {
-        theme: "dark".into(),
-        on_top: true,
-        mini: false,
-        sound: false,
-    }
+    load_hud_state()
 }
 
 #[tauri::command]
-fn get_snapshot() -> Snapshot {
+async fn get_snapshot() -> Result<Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(get_snapshot_sync)
+        .await
+        .map_err(|e| format!("snapshot task failed: {e}"))
+}
+
+fn get_snapshot_sync() -> Snapshot {
     let now = Utc::now();
     let now_secs = now.timestamp();
     let cutoff = now_secs - MAX_AGE_SECS;
@@ -789,28 +829,46 @@ fn get_snapshot() -> Snapshot {
 }
 
 #[tauri::command]
-fn set_theme(_theme: String) {}
-
-#[tauri::command]
-fn set_sound(_enabled: bool) {}
-
-#[tauri::command]
-fn set_on_top(window: WebviewWindow, enabled: bool) {
-    let _ = window.set_always_on_top(enabled);
+fn set_theme(theme: String) -> Result<(), String> {
+    let mut state = load_hud_state();
+    state.theme = theme;
+    save_hud_state(&state)
 }
 
 #[tauri::command]
-fn set_mode(window: WebviewWindow, is_mini: bool) {
+fn set_sound(enabled: bool) -> Result<(), String> {
+    let mut state = load_hud_state();
+    state.sound = enabled;
+    save_hud_state(&state)
+}
+
+#[tauri::command]
+fn set_on_top(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    window
+        .set_always_on_top(enabled)
+        .map_err(|e| format!("set_always_on_top: {e}"))?;
+    let mut state = load_hud_state();
+    state.on_top = enabled;
+    save_hud_state(&state)
+}
+
+#[tauri::command]
+fn set_mode(window: WebviewWindow, is_mini: bool) -> Result<(), String> {
     let size = if is_mini {
         LogicalSize::new(224.0, 252.0)
     } else {
         LogicalSize::new(376.0, 640.0)
     };
-    let _ = window.set_size(Size::Logical(size));
+    window
+        .set_size(Size::Logical(size))
+        .map_err(|e| format!("set_size: {e}"))?;
+    let mut state = load_hud_state();
+    state.mini = is_mini;
+    save_hud_state(&state)
 }
 
 #[tauri::command]
-fn open_url(which: String) {
+fn open_url(which: String) -> Result<(), String> {
     let url = match which.as_str() {
         "sponsor" => SPONSOR_URL.to_string(),
         "issues" => format!(
@@ -822,14 +880,14 @@ fn open_url(which: String) {
         ),
         _ => GITHUB_URL.to_string(),
     };
-    let _ = open::that(url);
+    open::that(url).map_err(|e| format!("open_url: {e}"))
 }
 
 #[tauri::command]
-fn open_logs() {
+fn open_logs() -> Result<(), String> {
     let dir = get_log_dir();
-    let _ = fs::create_dir_all(&dir);
-    let _ = open::that(&dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("create_dir_all: {e}"))?;
+    open::that(&dir).map_err(|e| format!("open_logs: {e}"))
 }
 
 #[tauri::command]
