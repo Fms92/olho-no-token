@@ -396,7 +396,7 @@ fn discover_files(home: &Path) -> Vec<DiscoveredFile> {
     let cursor_root = home.join(".cursor").join("projects");
     collect_jsonl_files(&cursor_root, 3, "cursor", &mut out);
 
-    out.sort_by(|a, b| b.mtime_ns.cmp(&a.mtime_ns));
+    out.sort_by_key(|a| std::cmp::Reverse(a.mtime_ns));
     out
 }
 
@@ -758,18 +758,16 @@ fn get_snapshot_sync() -> Snapshot {
 
             if item.kind == "antigravity" && focused_ag_id.as_deref() == Some(item.conv_id.as_str()) {
                 focused_conv = Some((conv.clone(), item.mtime_secs));
-            } else if focused_view_secs > 0 && item.mtime_secs > focused_view_secs + 1 {
-                if item.kind == "claude"
-                    || (item.kind == "antigravity" && !annotations.contains_key(&item.conv_id))
-                {
-                    if external_newer
-                        .as_ref()
-                        .map(|(_, mt)| item.mtime_secs > *mt)
-                        .unwrap_or(true)
-                    {
-                        external_newer = Some((conv.clone(), item.mtime_secs));
-                    }
-                }
+            } else if focused_view_secs > 0
+                && item.mtime_secs > focused_view_secs + 1
+                && (item.kind == "claude"
+                    || (item.kind == "antigravity" && !annotations.contains_key(&item.conv_id)))
+                && external_newer
+                    .as_ref()
+                    .map(|(_, mt)| item.mtime_secs > *mt)
+                    .unwrap_or(true)
+            {
+                external_newer = Some((conv.clone(), item.mtime_secs));
             }
 
             conversations.push(conv);
